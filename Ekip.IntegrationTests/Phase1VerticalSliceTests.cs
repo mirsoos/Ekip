@@ -1,6 +1,7 @@
 ﻿using Ekip.Api.Grpc.Gamification;
 using Ekip.Api.Grpc.User;
 using Ekip.Application.Interfaces;
+using Ekip.Domain.Entities.Gamification;
 using Ekip.Domain.Entities.Subscription;
 using Ekip.Domain.Entities.User;
 using Ekip.Domain.Enums.Gamification;
@@ -165,6 +166,103 @@ public sealed class Phase1VerticalSliceTests(IntegrationTestWebAppFactory factor
         Assert.Equal(5, ledgerItem.HonorDelta);
         Assert.Equal(5, ledgerItem.HonorBalanceAfter);
         Assert.Equal(referredUserId.ToString("D"), ledgerItem.ReferenceEntityId);
+    }
+
+    [Fact]
+    public async Task ConcurrentReferrals_ForSingleInfluencer_ShouldApplyAllBonusesWithoutLostUpdate()
+    {
+        using var channel = GrpcChannel.ForAddress(
+            "http://localhost",
+            new GrpcChannelOptions { HttpClient = factory.CreateDefaultClient() });
+
+        var userClient = new UserGrpc.UserGrpcClient(channel);
+        var gamificationClient = new GamificationGrpc.GamificationGrpcClient(channel);
+
+        var influencerResponse = await userClient.RegisterUserAsync(new RegisterUserGrpcRequest
+        {
+            IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+            Username = "influencer_star",
+            Password = "StrongPassword123!",
+            FirstName = "Reza",
+            LastName = "Golzar",
+            UserGender = (int)Gender.Male,
+            BirthDate = "1995-01-01",
+            Email = "influencer@ekip.app"
+        });
+
+        var influencerId = Guid.Parse(influencerResponse.UserId);
+
+        string influencerReferralCode;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+            influencerReferralCode = await db.Set<UserAccount>()
+                .Where(u => u.Id == influencerId)
+                .Select(u => u.ReferralCode)
+                .SingleAsync();
+        }
+
+        const int concurrentCount = 5;
+        var registrationTasks = Enumerable.Range(1, concurrentCount).Select(async index =>
+        {
+            var request = new RegisterUserGrpcRequest
+            {
+                IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+                Username = $"fan_user_{index}_{Guid.NewGuid():N}"[..20],
+                Password = "StrongPassword123!",
+                FirstName = $"Fan{index}",
+                LastName = "Tester",
+                UserGender = (int)Gender.Female,
+                BirthDate = "1999-01-01",
+                Email = $"fan_{index}_{Guid.NewGuid():N}"[..25] + "@ekip.app",
+                ReferralCode = influencerReferralCode
+            };
+
+            return await userClient.RegisterUserAsync(request);
+        });
+
+        var registeredFans = await Task.WhenAll(registrationTasks);
+        Assert.Equal(concurrentCount, registeredFans.Length);
+
+        var allProcessed = await WaitUntilAsync(async () =>
+        {
+            var history = await gamificationClient.GetReputationHistoryAsync(new GetReputationHistoryGrpcRequest
+            {
+                UserId = influencerId.ToString("D"),
+                PageSize = 20
+            });
+
+            return history.Items.Count == concurrentCount;
+        }, TimeSpan.FromSeconds(25));
+
+        Assert.True(allProcessed, $"Timed out waiting for all {concurrentCount} concurrent referral bonuses to be processed.");
+
+        var influencerProfile = await userClient.GetUserProfileAsync(new GetUserProfileGrpcRequest
+        {
+            UserId = influencerId.ToString("D")
+        });
+
+        Assert.Equal(150, influencerProfile.TotalXp);
+        Assert.Equal(2, influencerProfile.CurrentLevel);
+        Assert.Equal(300, influencerProfile.NextLevelXp);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+            var ledgers = await db.Set<ReputationLedger>()
+                .Where(l => l.UserId == influencerId && l.EventType == ReputationEventType.ReferralBonus)
+                .OrderBy(l => l.CreatedAtUtc)
+                .ToListAsync();
+
+            Assert.Equal(concurrentCount, ledgers.Count);
+
+            Assert.Equal(150, ledgers[^1].XpBalanceAfter);
+            Assert.Equal(25, ledgers[^1].HonorBalanceAfter);
+
+            var fanIds = registeredFans.Select(f => Guid.Parse(f.UserId)).ToHashSet();
+            var ledgerReferenceIds = ledgers.Select(l => l.ReferenceEntityId!.Value).ToHashSet();
+            Assert.Equal(fanIds, ledgerReferenceIds);
+        }
     }
 
     private static async Task<bool> WaitUntilAsync(Func<Task<bool>> condition, TimeSpan timeout)
