@@ -1,4 +1,5 @@
-﻿using Ekip.Domain.Errors.Location;
+﻿using System.Text.Json.Serialization;
+using Ekip.Domain.Errors.Location;
 using Ekip.Domain.Results;
 
 namespace Ekip.Domain.ValueObjects.Ekip;
@@ -7,12 +8,11 @@ public sealed record GeoLocation
 {
     private const double EarthRadiusMeters = 6_371_000;
 
-    public double Latitude { get; private init; }
-    public double Longitude { get; private init; }
+    public double Latitude { get; }
+    public double Longitude { get; }
 
-    private GeoLocation() { }
-
-    private GeoLocation(double latitude, double longitude)
+    [JsonConstructor]
+    internal GeoLocation(double latitude, double longitude)
     {
         Latitude = Math.Round(latitude, 6);
         Longitude = Math.Round(longitude, 6);

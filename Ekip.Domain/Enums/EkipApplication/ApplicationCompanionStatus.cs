@@ -4,7 +4,7 @@
     {
         Pending,
         Accepted,
-        declined,
+        Declined,
         ReportedAsUnwanted
     }
 }

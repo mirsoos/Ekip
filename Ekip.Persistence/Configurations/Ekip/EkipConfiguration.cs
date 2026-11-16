@@ -1,6 +1,7 @@
 ﻿using Ekip.Domain.Entities.Location;
 using Ekip.Domain.Entities.User;
 using Ekip.Persistence.Configurations.Common;
+using Ekip.Persistence.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -80,11 +81,9 @@ public sealed class EkipConfiguration : IEntityTypeConfiguration<Domain.Entities
             .UsePropertyAccessMode(PropertyAccessMode.Field)
             .HasColumnType("uuid[]");
 
-        // JoinCriteria Value Object mapped as JSONB (or ComplexProperty)
-        builder.OwnsOne(x => x.JoinCriteria, nav =>
-        {
-            nav.ToJson();
-        });
+        builder.Property(x => x.JoinCriteria)
+            .HasJsonbConversion()
+            .IsRequired();
 
         // Relationships
         builder.HasOne<UserAccount>()

@@ -1,7 +1,6 @@
 ﻿using Ekip.Domain.Base;
 
 namespace Ekip.Domain.Events.Subscription;
-
 public sealed record SubscriptionActivatedDomainEvent(
     Guid UserId,
     Guid SubscriptionPlanId,
