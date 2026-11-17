@@ -1,5 +1,8 @@
-﻿using Ekip.Api.Grpc.EkipApplication;
+﻿using Ekip.Api.gRPC;
+using Ekip.Api.Grpc.EkipApplication;
 using Ekip.Application.Features.EkipApplication.Commands.ApplyToEkip;
+using Ekip.Application.Features.EkipApplication.Commands.ApproveEkipApplication;
+using Ekip.Application.Features.EkipApplication.Commands.RejectEkipApplication;
 using Ekip.Domain.Enums.Ekip;
 using Grpc.Core;
 using MediatR;
@@ -43,6 +46,67 @@ public sealed class EkipApplicationGrpcService(ISender sender) : EkipApplication
         return new ApplyToEkipGrpcResponse
         {
             ApplicationId = applicationId.ToString("D")
+        };
+    }
+
+    public override async Task<ApproveEkipApplicationGrpcResponse> ApproveEkipApplication(
+        ApproveEkipApplicationGrpcRequest request,
+        ServerCallContext context)
+    {
+        var idempotencyKey = Guid.TryParse(request.IdempotencyKey, out var parsedKey)
+            ? parsedKey
+            : Guid.Empty;
+
+        var applicationId = Guid.TryParse(request.ApplicationId, out var parsedAppId)
+            ? parsedAppId
+            : Guid.Empty;
+
+        var hostUserId = Guid.TryParse(request.HostUserId, out var parsedHostId)
+            ? parsedHostId
+            : Guid.Empty;
+
+        var command = new ApproveEkipApplicationCommand(
+            IdempotencyKey: idempotencyKey,
+            ApplicationId: applicationId,
+            HostUserId: hostUserId);
+
+        var result = await sender.Send(command, context.CancellationToken);
+        result.EnsureSuccess();
+
+        return new ApproveEkipApplicationGrpcResponse
+        {
+            Success = true
+        };
+    }
+
+    public override async Task<RejectEkipApplicationGrpcResponse> RejectEkipApplication(
+        RejectEkipApplicationGrpcRequest request,
+        ServerCallContext context)
+    {
+        var idempotencyKey = Guid.TryParse(request.IdempotencyKey, out var parsedKey)
+            ? parsedKey
+            : Guid.Empty;
+
+        var applicationId = Guid.TryParse(request.ApplicationId, out var parsedAppId)
+            ? parsedAppId
+            : Guid.Empty;
+
+        var hostUserId = Guid.TryParse(request.HostUserId, out var parsedHostId)
+            ? parsedHostId
+            : Guid.Empty;
+
+        var command = new RejectEkipApplicationCommand(
+            IdempotencyKey: idempotencyKey,
+            ApplicationId: applicationId,
+            HostUserId: hostUserId,
+            Reason: request.HasReason ? request.Reason : null);
+
+        var result = await sender.Send(command, context.CancellationToken);
+        result.EnsureSuccess();
+
+        return new RejectEkipApplicationGrpcResponse
+        {
+            Success = true
         };
     }
 }

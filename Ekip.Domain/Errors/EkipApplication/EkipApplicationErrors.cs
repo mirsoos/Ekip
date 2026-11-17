@@ -99,4 +99,16 @@ public static class EkipApplicationErrors
     public static readonly Error CriteriaPremiumRequired = Error.Forbidden(
         "APPLICATION.CRITERIA_PREMIUM_REQUIRED",
         "This ekip is exclusive to premium subscribed members.");
+
+    public static readonly Error ApplicationNotFound = Error.NotFound(
+        "APPLICATION.NOT_FOUND",
+        "The specified ekip application was not found.");
+
+    public static readonly Error UnauthorizedHostAction = Error.Forbidden(
+        "APPLICATION.UNAUTHORIZED_HOST_ACTION",
+        "Only the host creator can approve or reject applications for this ekip.");
+
+    public static readonly Error CannotApproveCapacityExceeded = Error.Conflict(
+        "APPLICATION.CAPACITY_EXCEEDED",
+        "Approving this party size would exceed the maximum capacity of the ekip.");
 }

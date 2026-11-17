@@ -361,4 +361,216 @@ public sealed class EkipPhase2VerticalSliceTests(IntegrationTestWebAppFactory fa
             Assert.Equal(approvedApplicantIds, participantMemberUserIds);
         }
     }
+
+    [Fact]
+    public async Task HostApprovalAndRejection_WithCapacityLock_AndSecurity_ShouldSucceed()
+    {
+        using var channel = GrpcChannel.ForAddress(
+            "http://localhost",
+            new GrpcChannelOptions { HttpClient = factory.CreateDefaultClient() });
+
+        var userClient = new UserGrpc.UserGrpcClient(channel);
+        var ekipClient = new EkipGrpc.EkipGrpcClient(channel);
+        var applicationClient = new EkipApplicationGrpc.EkipApplicationGrpcClient(channel);
+
+        var nowUtc = DateTime.UtcNow;
+        var cityId = await GetOrCreateTestCityIdAsync();
+
+        var hostResponse = await userClient.RegisterUserAsync(new RegisterUserGrpcRequest
+        {
+            IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+            Username = "host_decision_hero",
+            Password = "StrongPassword123!",
+            FirstName = "Kourosh",
+            LastName = "Bozorg",
+            UserGender = (int)Gender.Male,
+            BirthDate = "1991-03-21",
+            Email = "host_decision@ekip.app"
+        });
+        var hostId = Guid.Parse(hostResponse.UserId);
+
+        var strangerResponse = await userClient.RegisterUserAsync(new RegisterUserGrpcRequest
+        {
+            IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+            Username = "stranger_attacker",
+            Password = "StrongPassword123!",
+            FirstName = "Nader",
+            LastName = "Afshar",
+            UserGender = (int)Gender.Male,
+            BirthDate = "1995-07-11",
+            Email = "stranger@ekip.app"
+        });
+        var strangerId = Guid.Parse(strangerResponse.UserId);
+
+        const int totalCapacity = 3;
+        var createEkipRequest = new CreateEkipGrpcRequest
+        {
+            IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+            CreatorId = hostId.ToString("D"),
+            Title = "Manual Review Boardgame Ekip",
+            Description = "Host carefully reviews every application.",
+            Category = (int)EkipCategory.Entertainment,
+            SubCategory = "Boardgames",
+            CityId = cityId.ToString("D"),
+            LocationName = "Central Cafe",
+            AddressDetail = "Talaei Street, No 10",
+            Latitude = 35.7100,
+            Longitude = 51.4050,
+            IsDetailsPrivate = false,
+            HostComposition = (int)EkipComposition.Solo,
+            MinMembers = 2,
+            MaxMembers = totalCapacity,
+            EventDateTimeUtc = nowUtc.AddDays(5).ToString("O"),
+            JoinDeadlineUtc = nowUtc.AddDays(3).ToString("O"),
+            TargetGender = (int)EkipTargetGender.Any,
+            PremiumOnly = false,
+            IsAutoAccept = false
+        };
+
+        createEkipRequest.AllowedJoinTypes.Add((int)EkipComposition.Solo);
+
+        var ekipResponse = await ekipClient.CreateEkipAsync(createEkipRequest);
+        var ekipId = Guid.Parse(ekipResponse.EkipId);
+
+        var applicantRegisterTasks = Enumerable.Range(1, 4).Select(async index =>
+        {
+            return await userClient.RegisterUserAsync(new RegisterUserGrpcRequest
+            {
+                IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+                Username = $"manual_app_{index}_{Guid.NewGuid():N}"[..20],
+                Password = "StrongPassword123!",
+                FirstName = $"Candidate{index}",
+                LastName = "Gamer",
+                UserGender = (int)Gender.Male,
+                BirthDate = "1996-02-14",
+                Email = $"cand_{index}_{Guid.NewGuid():N}"[..25] + "@ekip.app"
+            });
+        });
+        var registeredApplicants = await Task.WhenAll(applicantRegisterTasks);
+        var applicantIds = registeredApplicants.Select(r => Guid.Parse(r.UserId)).ToList();
+
+        var app1Response = await applicationClient.ApplyToEkipAsync(new ApplyToEkipGrpcRequest
+        {
+            IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+            EkipId = ekipId.ToString("D"),
+            ApplicantId = applicantIds[0].ToString("D"),
+            JoinType = (int)EkipComposition.Solo,
+            IntroNote = "Applicant 1 requesting join."
+        });
+        var app1Id = Guid.Parse(app1Response.ApplicationId);
+
+        var app2Response = await applicationClient.ApplyToEkipAsync(new ApplyToEkipGrpcRequest
+        {
+            IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+            EkipId = ekipId.ToString("D"),
+            ApplicantId = applicantIds[1].ToString("D"),
+            JoinType = (int)EkipComposition.Solo,
+            IntroNote = "Applicant 2 requesting join."
+        });
+        var app2Id = Guid.Parse(app2Response.ApplicationId);
+
+        var securityException = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            await applicationClient.ApproveEkipApplicationAsync(new ApproveEkipApplicationGrpcRequest
+            {
+                IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+                ApplicationId = app1Id.ToString("D"),
+                HostUserId = strangerId.ToString("D")
+            });
+        });
+        Assert.Equal(StatusCode.PermissionDenied, securityException.StatusCode);
+        Assert.Equal("APPLICATION.UNAUTHORIZED_HOST_ACTION", securityException.Trailers.GetValue("x-error-code"));
+
+        var rejectResponse = await applicationClient.RejectEkipApplicationAsync(new RejectEkipApplicationGrpcRequest
+        {
+            IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+            ApplicationId = app1Id.ToString("D"),
+            HostUserId = hostId.ToString("D"),
+            Reason = "Profile details did not match our playstyle."
+        });
+        Assert.True(rejectResponse.Success);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+            var rejectedApp = await db.Set<EkipApplication>().SingleAsync(a => a.Id == app1Id);
+            Assert.Equal(EkipApplicationStatus.Rejected, rejectedApp.ApplicationStatus);
+
+            var memberExists = await db.Set<EkipMember>().AnyAsync(m => m.EkipId == ekipId && m.UserId == applicantIds[0]);
+            Assert.False(memberExists);
+        }
+
+        var approveResponse = await applicationClient.ApproveEkipApplicationAsync(new ApproveEkipApplicationGrpcRequest
+        {
+            IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+            ApplicationId = app2Id.ToString("D"),
+            HostUserId = hostId.ToString("D")
+        });
+        Assert.True(approveResponse.Success);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+
+            var approvedApp = await db.Set<EkipApplication>().SingleAsync(a => a.Id == app2Id);
+            Assert.Equal(EkipApplicationStatus.Approved, approvedApp.ApplicationStatus);
+
+            var ekip = await db.Set<Domain.Entities.Ekip.Ekip>().SingleAsync(e => e.Id == ekipId);
+            Assert.Equal(2, ekip.ApprovedMembersCount);
+            Assert.Equal(EkipLifecycleStatus.Published, ekip.LifecycleStatus);
+
+            // متقاضی باید به عنوان عضو Participant در جدول ekip_member ثبت شده باشد
+            var member = await db.Set<EkipMember>().SingleAsync(m => m.EkipId == ekipId && m.UserId == applicantIds[1]);
+            Assert.Equal(EkipRole.Participant, member.Role);
+            Assert.Equal(EkipMembershipStatus.Active, member.MembershipStatus);
+            Assert.Equal(app2Id, member.ApplicationId);
+        }
+
+        var app3Response = await applicationClient.ApplyToEkipAsync(new ApplyToEkipGrpcRequest
+        {
+            IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+            EkipId = ekipId.ToString("D"),
+            ApplicantId = applicantIds[2].ToString("D"),
+            JoinType = (int)EkipComposition.Solo,
+            IntroNote = "Applicant 3 requesting join for the last seat."
+        });
+        var app3Id = Guid.Parse(app3Response.ApplicationId);
+
+        await applicationClient.ApproveEkipApplicationAsync(new ApproveEkipApplicationGrpcRequest
+        {
+            IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+            ApplicationId = app3Id.ToString("D"),
+            HostUserId = hostId.ToString("D")
+        });
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+            var ekip = await db.Set<Domain.Entities.Ekip.Ekip>().SingleAsync(e => e.Id == ekipId);
+            Assert.Equal(totalCapacity, ekip.ApprovedMembersCount);
+            Assert.Equal(EkipLifecycleStatus.Full, ekip.LifecycleStatus);
+        }
+
+        var app4Response = await applicationClient.ApplyToEkipAsync(new ApplyToEkipGrpcRequest
+        {
+            IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+            EkipId = ekipId.ToString("D"),
+            ApplicantId = applicantIds[3].ToString("D"),
+            JoinType = (int)EkipComposition.Solo,
+            IntroNote = "Applicant 4 trying to get in."
+        });
+        var app4Id = Guid.Parse(app4Response.ApplicationId);
+
+        var capacityException = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            await applicationClient.ApproveEkipApplicationAsync(new ApproveEkipApplicationGrpcRequest
+            {
+                IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+                ApplicationId = app4Id.ToString("D"),
+                HostUserId = hostId.ToString("D")
+            });
+        });
+        Assert.Equal(StatusCode.FailedPrecondition, capacityException.StatusCode);
+        Assert.Equal("APPLICATION.CAPACITY_EXCEEDED", capacityException.Trailers.GetValue("x-error-code"));
+    }
 }

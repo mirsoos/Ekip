@@ -6,6 +6,8 @@ package ekip.application.v1;
 
 service EkipApplicationGrpc {
   rpc ApplyToEkip (ApplyToEkipGrpcRequest) returns (ApplyToEkipGrpcResponse);
+  rpc ApproveEkipApplication (ApproveEkipApplicationGrpcRequest) returns (ApproveEkipApplicationGrpcResponse);
+  rpc RejectEkipApplication (RejectEkipApplicationGrpcRequest) returns (RejectEkipApplicationGrpcResponse);
 }
 
 message ApplyToEkipGrpcRequest {
@@ -19,4 +21,25 @@ message ApplyToEkipGrpcRequest {
 
 message ApplyToEkipGrpcResponse {
   string application_id = 1;
+}
+
+message ApproveEkipApplicationGrpcRequest {
+  string idempotency_key = 1;
+  string application_id = 2;
+  string host_user_id = 3;
+}
+
+message ApproveEkipApplicationGrpcResponse {
+  bool success = 1;
+}
+
+message RejectEkipApplicationGrpcRequest {
+  string idempotency_key = 1;
+  string application_id = 2;
+  string host_user_id = 3;
+  optional string reason = 4;
+}
+
+message RejectEkipApplicationGrpcResponse {
+  bool success = 1;
 }
