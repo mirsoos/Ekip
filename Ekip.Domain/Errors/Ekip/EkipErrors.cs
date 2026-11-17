@@ -179,4 +179,16 @@ public static class EkipErrors
     public static readonly Error InvalidEmbeddingVector = Error.Validation(
         "EKIP.INVALID_EMBEDDING_VECTOR",
         "Content embedding vector must contain exactly 1536 dimensions.");
+
+    public static readonly Error MaxActiveEkipsLimitReached = Error.Conflict(
+    "EKIP.MAX_ACTIVE_LIMIT_REACHED",
+    "You have reached the maximum allowed active ekips limit for your subscription tier.");
+
+    public static readonly Error CityNotFound = Error.NotFound(
+        "EKIP.CITY_NOT_FOUND",
+        "The specified city does not exist or is currently inactive.");
+
+    public static readonly Error CreationInProgress = Error.Conflict(
+        "EKIP.CREATION_IN_PROGRESS",
+        "Another ekip creation request is currently being processed for this idempotency key.");
 }

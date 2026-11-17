@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+option csharp_namespace = "Ekip.Api.Grpc.Ekip";
+
+package ekip.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service EkipGrpc {
+  rpc CreateEkip (CreateEkipGrpcRequest) returns (CreateEkipGrpcResponse);
+}
+
+message CreateEkipGrpcRequest {
+  string idempotency_key = 1;
+  string creator_id = 2;
+  string title = 3;
+  string description = 4;
+  int32 category = 5;
+  string sub_category = 6;
+  string city_id = 7;
+  string location_name = 8;
+  string address_detail = 9;
+  double latitude = 10;
+  double longitude = 11;
+  bool is_details_private = 12;
+  int32 host_composition = 13;
+  int32 min_members = 14;
+  optional int32 max_members = 15;
+  string event_date_time_utc = 16;
+  string join_deadline_utc = 17;
+  repeated int32 allowed_join_types = 18;
+  int32 target_gender = 19;
+  optional int32 min_age = 20;
+  optional int32 max_age = 21;
+  optional int32 min_level = 22;
+  optional double min_public_score = 23;
+  optional int32 min_honor = 24;
+  bool premium_only = 25;
+  bool is_auto_accept = 26;
+  optional double estimated_cost = 27;
+  optional string recurring_ekip_id = 28;
+  optional string sponsored_place_id = 29;
+  repeated string host_companion_user_ids = 30;
+  repeated string tags = 31;
+  repeated string media_asset_ids = 32;
+}
+
+message CreateEkipGrpcResponse {
+  string ekip_id = 1;
+}

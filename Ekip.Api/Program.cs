@@ -54,6 +54,7 @@ if (app.Environment.IsDevelopment())
 app.UseAuthorization();
 app.MapGrpcService<UserGrpcService>();
 app.MapGrpcService<GamificationGrpcService>();
+app.MapGrpcService<EkipGrpcService>();
 app.MapControllers();
 
 app.Run();

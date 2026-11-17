@@ -17,6 +17,7 @@ using Xunit;
 
 namespace Ekip.IntegrationTests;
 
+[Collection("IntegrationTests")]
 public sealed class Phase1VerticalSliceTests(IntegrationTestWebAppFactory factory)
     : IClassFixture<IntegrationTestWebAppFactory>
 {
