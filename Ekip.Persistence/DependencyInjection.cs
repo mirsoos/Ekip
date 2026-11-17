@@ -4,6 +4,7 @@ using Ekip.Application.Interfaces.Queries.User;
 using Ekip.Application.Interfaces.Repositories.Ekip;
 using Ekip.Application.Interfaces.Repositories.EkipApplication;
 using Ekip.Application.Interfaces.Repositories.Gamification;
+using Ekip.Application.Interfaces.Repositories.Review;
 using Ekip.Application.Interfaces.Repositories.User;
 using Ekip.Persistence.Context;
 using Ekip.Persistence.Interceptors;
@@ -13,6 +14,7 @@ using Ekip.Persistence.Repositories;
 using Ekip.Persistence.Repositories.Ekip;
 using Ekip.Persistence.Repositories.EkipApplication;
 using Ekip.Persistence.Repositories.Gamification;
+using Ekip.Persistence.Repositories.Review;
 using Ekip.Persistence.Repositories.User;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -77,6 +79,7 @@ public static class DependencyInjection
         services.AddScoped<IEkipMemberRepository, EkipMemberRepository>();
         services.AddScoped<IEkipApplicationRepository, EkipApplicationRepository>();
         services.AddScoped<IUserRelationRepository, UserRelationRepository>();
+        services.AddScoped<IProfileReviewRepository, ProfileReviewRepository>();
 
         return services;
     }

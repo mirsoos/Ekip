@@ -12,6 +12,12 @@ public static class RedisSchemaKey
     private const string AiDailyQuotaPrefix = "ekip:quota:ai_daily:";
 
 
+    public static string SubmitReviewIdempotency(Guid authorId, Guid idempotencyKey)
+        => $"{IdempotencyPrefix}submit_review:{authorId:N}:{idempotencyKey:N}";
+
+    public static string SubmitReviewLock(Guid ekipId, Guid authorId, Guid targetId)
+        => $"{LockPrefix}submit_review:{ekipId:N}:{authorId:N}:{targetId:N}";
+
     public static string UserRelationLock(Guid user1Id, Guid user2Id)
     {
         var first = user1Id.CompareTo(user2Id) < 0 ? user1Id : user2Id;
