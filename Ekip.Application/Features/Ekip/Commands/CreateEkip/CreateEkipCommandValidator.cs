@@ -34,6 +34,9 @@ public sealed class CreateEkipCommandValidator : AbstractValidator<CreateEkipCom
         RuleFor(x => x.MaxMembers)
             .GreaterThanOrEqualTo(x => x.MinMembers).When(x => x.MaxMembers.HasValue).WithError(EkipErrors.InvalidMaxMembers);
 
+        RuleFor(x => x.DurationHours)
+            .InclusiveBetween(0.5, 168.0).WithError(EkipErrors.InvalidDurationHours);
+
         RuleFor(x => x.EstimatedCost)
             .GreaterThanOrEqualTo(0).When(x => x.EstimatedCost.HasValue).WithError(EkipErrors.InvalidEstimatedCost);
 

@@ -195,4 +195,8 @@ public static class EkipErrors
     public static readonly Error EkipNotFound = Error.NotFound(
         "EKIP.NOT_FOUND",
         "The specified ekip was not found.");
+
+    public static readonly Error InvalidDurationHours = Error.Validation(
+        "EKIP.INVALID_DURATION_HOURS",
+        "Event duration must be between 0.5 hours (30 minutes) and 168 hours (7 days).");
 }

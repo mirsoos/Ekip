@@ -59,7 +59,6 @@ public sealed class EkipPhase2VerticalSliceTests(IntegrationTestWebAppFactory fa
         var ekipClient = new EkipGrpc.EkipGrpcClient(channel);
 
         var nowUtc = DateTime.UtcNow;
-
         var cityId = await GetOrCreateTestCityIdAsync();
 
         var hostRegisterResponse = await userClient.RegisterUserAsync(new RegisterUserGrpcRequest
@@ -99,6 +98,7 @@ public sealed class EkipPhase2VerticalSliceTests(IntegrationTestWebAppFactory fa
             MaxMembers = 6,
             EventDateTimeUtc = nowUtc.AddDays(7).ToString("O"),
             JoinDeadlineUtc = nowUtc.AddDays(5).ToString("O"),
+            DurationHours = 3.0,
             TargetGender = (int)EkipTargetGender.Any,
             PremiumOnly = false,
             IsAutoAccept = false
@@ -123,6 +123,7 @@ public sealed class EkipPhase2VerticalSliceTests(IntegrationTestWebAppFactory fa
             Assert.Equal(EkipLifecycleStatus.Published, ekip.LifecycleStatus);
             Assert.Equal(1, ekip.ApprovedMembersCount);
             Assert.True(ekip.IsDetailsPrivate);
+            Assert.Equal(3.0, ekip.DurationHours);
 
             Assert.Equal(exactLat, ekip.ExactLocationPoint.Latitude);
             Assert.Equal(exactLon, ekip.ExactLocationPoint.Longitude);
@@ -164,15 +165,17 @@ public sealed class EkipPhase2VerticalSliceTests(IntegrationTestWebAppFactory fa
     }
 
     [Theory]
-    [InlineData("Past Event Date", -1, 5, 2, 6, "EKIP.EVENT_MUST_BE_IN_FUTURE", StatusCode.InvalidArgument)]
-    [InlineData("Invalid Join Deadline", 5, 6, 2, 6, "EKIP.INVALID_JOIN_DEADLINE", StatusCode.InvalidArgument)]
-    [InlineData("Capacity Below 2", 5, 2, 1, 6, "EKIP.INVALID_MIN_MEMBERS", StatusCode.InvalidArgument)]
+    [InlineData("Past Event Date", -1, 5, 2, 6, 2.0, "EKIP.EVENT_MUST_BE_IN_FUTURE", StatusCode.InvalidArgument)]
+    [InlineData("Invalid Join Deadline", 5, 6, 2, 6, 2.0, "EKIP.INVALID_JOIN_DEADLINE", StatusCode.InvalidArgument)]
+    [InlineData("Capacity Below 2", 5, 2, 1, 6, 2.0, "EKIP.INVALID_MIN_MEMBERS", StatusCode.InvalidArgument)]
+    [InlineData("Invalid Duration Zero", 5, 2, 2, 6, 0.0, "EKIP.INVALID_DURATION_HOURS", StatusCode.InvalidArgument)]
     public async Task CreateEkip_WithInvalidBusinessRules_ShouldFailWithStructuredValidationErrors(
         string title,
         int eventDaysOffset,
         int deadlineDaysOffset,
         int minMembers,
         int maxMembers,
+        double durationHours,
         string expectedErrorCode,
         StatusCode expectedStatusCode)
     {
@@ -202,6 +205,7 @@ public sealed class EkipPhase2VerticalSliceTests(IntegrationTestWebAppFactory fa
             HostComposition = (int)EkipComposition.Solo,
             MinMembers = minMembers,
             MaxMembers = maxMembers,
+            DurationHours = durationHours,
             EventDateTimeUtc = nowUtc.AddDays(eventDaysOffset).ToString("O"),
             JoinDeadlineUtc = nowUtc.AddDays(deadlineDaysOffset).ToString("O"),
             TargetGender = (int)EkipTargetGender.Any
@@ -241,6 +245,7 @@ public sealed class EkipPhase2VerticalSliceTests(IntegrationTestWebAppFactory fa
         var nowUtc = DateTime.UtcNow;
         var cityId = await GetOrCreateTestCityIdAsync();
 
+        // ۱. ساخت میزبان اکیپ
         var hostResponse = await userClient.RegisterUserAsync(new RegisterUserGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
@@ -275,6 +280,7 @@ public sealed class EkipPhase2VerticalSliceTests(IntegrationTestWebAppFactory fa
             MaxMembers = totalCapacity,
             EventDateTimeUtc = nowUtc.AddDays(4).ToString("O"),
             JoinDeadlineUtc = nowUtc.AddDays(2).ToString("O"),
+            DurationHours = 3.0,
             TargetGender = (int)EkipTargetGender.Any,
             PremiumOnly = false,
             IsAutoAccept = true
@@ -422,6 +428,7 @@ public sealed class EkipPhase2VerticalSliceTests(IntegrationTestWebAppFactory fa
             MaxMembers = totalCapacity,
             EventDateTimeUtc = nowUtc.AddDays(5).ToString("O"),
             JoinDeadlineUtc = nowUtc.AddDays(3).ToString("O"),
+            DurationHours = 3.0,
             TargetGender = (int)EkipTargetGender.Any,
             PremiumOnly = false,
             IsAutoAccept = false
@@ -519,7 +526,6 @@ public sealed class EkipPhase2VerticalSliceTests(IntegrationTestWebAppFactory fa
             Assert.Equal(2, ekip.ApprovedMembersCount);
             Assert.Equal(EkipLifecycleStatus.Published, ekip.LifecycleStatus);
 
-            // متقاضی باید به عنوان عضو Participant در جدول ekip_member ثبت شده باشد
             var member = await db.Set<EkipMember>().SingleAsync(m => m.EkipId == ekipId && m.UserId == applicantIds[1]);
             Assert.Equal(EkipRole.Participant, member.Role);
             Assert.Equal(EkipMembershipStatus.Active, member.MembershipStatus);
@@ -572,5 +578,136 @@ public sealed class EkipPhase2VerticalSliceTests(IntegrationTestWebAppFactory fa
         });
         Assert.Equal(StatusCode.FailedPrecondition, capacityException.StatusCode);
         Assert.Equal("APPLICATION.CAPACITY_EXCEEDED", capacityException.Trailers.GetValue("x-error-code"));
+    }
+
+    [Fact]
+    public async Task MemberGpsCheckIn_WithinRadiusAndTimeWindow_ShouldSucceed_AndRejectWhenOutOfRangeOrTime()
+    {
+        using var channel = GrpcChannel.ForAddress(
+            "http://localhost",
+            new GrpcChannelOptions { HttpClient = factory.CreateDefaultClient() });
+
+        var userClient = new UserGrpc.UserGrpcClient(channel);
+        var ekipClient = new EkipGrpc.EkipGrpcClient(channel);
+        var nowUtc = DateTime.UtcNow;
+        var cityId = await GetOrCreateTestCityIdAsync();
+
+        var hostResponse = await userClient.RegisterUserAsync(new RegisterUserGrpcRequest
+        {
+            IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+            Username = "checkin_host_" + Guid.NewGuid().ToString("N")[..8],
+            Password = "StrongPassword123!",
+            FirstName = "Ali",
+            LastName = "Checkini",
+            UserGender = (int)Gender.Male,
+            BirthDate = "1992-05-10",
+            Email = "host_" + Guid.NewGuid().ToString("N")[..8] + "@ekip.app"
+        });
+        var hostId = Guid.Parse(hostResponse.UserId);
+
+        const double exactLat = 35.7760;
+        const double exactLon = 51.4110;
+        var createRequest = new CreateEkipGrpcRequest
+        {
+            IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+            CreatorId = hostId.ToString("D"),
+            Title = "GPS CheckIn Verification Meetup",
+            Description = "Testing physical presence check-in with GPS and time windows.",
+            Category = (int)EkipCategory.Entertainment,
+            SubCategory = "Sports",
+            CityId = cityId.ToString("D"),
+            LocationName = "Mellat Park Track",
+            AddressDetail = "Near Central Lake",
+            Latitude = exactLat,
+            Longitude = exactLon,
+            IsDetailsPrivate = false,
+            HostComposition = (int)EkipComposition.Solo,
+            MinMembers = 2,
+            MaxMembers = 5,
+            EventDateTimeUtc = nowUtc.AddDays(2).ToString("O"),
+            JoinDeadlineUtc = nowUtc.AddDays(1).ToString("O"),
+            DurationHours = 2.0,
+            TargetGender = (int)EkipTargetGender.Any,
+            PremiumOnly = false,
+            IsAutoAccept = false
+        };
+        createRequest.AllowedJoinTypes.Add((int)EkipComposition.Solo);
+
+        var ekipResponse = await ekipClient.CreateEkipAsync(createRequest);
+        var ekipId = Guid.Parse(ekipResponse.EkipId);
+
+        var prematureException = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            await ekipClient.CheckInMemberAsync(new CheckInMemberGrpcRequest
+            {
+                IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+                EkipId = ekipId.ToString("D"),
+                UserId = hostId.ToString("D"),
+                Latitude = exactLat,
+                Longitude = exactLon
+            });
+        });
+        Assert.Equal(StatusCode.InvalidArgument, prematureException.StatusCode);
+        Assert.Equal("EKIP.CHECK_IN_TIME_WINDOW_INVALID", prematureException.Trailers.GetValue("x-error-code"));
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE ekip SET event_date_time_utc = {nowUtc.AddHours(-1)} WHERE id = {ekipId}");
+        }
+
+        const double outOfRangeLat = 35.7950;
+        const double outOfRangeLon = 51.4350;
+        var outOfRangeException = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            await ekipClient.CheckInMemberAsync(new CheckInMemberGrpcRequest
+            {
+                IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+                EkipId = ekipId.ToString("D"),
+                UserId = hostId.ToString("D"),
+                Latitude = outOfRangeLat,
+                Longitude = outOfRangeLon
+            });
+        });
+        Assert.Equal(StatusCode.InvalidArgument, outOfRangeException.StatusCode);
+        Assert.Equal("EKIP.CHECK_IN_LOCATION_OUT_OF_RANGE", outOfRangeException.Trailers.GetValue("x-error-code"));
+
+        const double nearbyLat = 35.7763;
+        const double nearbyLon = 51.4113;
+        var checkInResponse = await ekipClient.CheckInMemberAsync(new CheckInMemberGrpcRequest
+        {
+            IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+            EkipId = ekipId.ToString("D"),
+            UserId = hostId.ToString("D"),
+            Latitude = nearbyLat,
+            Longitude = nearbyLon
+        });
+        Assert.True(checkInResponse.Success);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+            var hostMember = await db.Set<EkipMember>().SingleAsync(m => m.EkipId == ekipId && m.UserId == hostId);
+            Assert.Equal(AttendanceStatus.CheckedIn, hostMember.AttendanceStatus);
+            Assert.NotNull(hostMember.CheckInAtUtc);
+            Assert.NotNull(hostMember.CheckInLocation);
+            Assert.Equal(Math.Round(nearbyLat, 6), hostMember.CheckInLocation.Latitude);
+            Assert.Equal(Math.Round(nearbyLon, 6), hostMember.CheckInLocation.Longitude);
+        }
+
+        var duplicateException = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            await ekipClient.CheckInMemberAsync(new CheckInMemberGrpcRequest
+            {
+                IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+                EkipId = ekipId.ToString("D"),
+                UserId = hostId.ToString("D"),
+                Latitude = nearbyLat,
+                Longitude = nearbyLon
+            });
+        });
+        Assert.Equal(StatusCode.FailedPrecondition, duplicateException.StatusCode);
+        Assert.Equal("EKIP.MEMBER_ALREADY_CHECKED_IN", duplicateException.Trailers.GetValue("x-error-code"));
     }
 }

@@ -67,7 +67,8 @@ public class EkipMember : BaseEntity, IAuditableEntity, IAggregateRoot
     public Result CheckIn(
         GeoLocation userLocation,
         GeoLocation exactEkipLocation,
-        DateTime eventDateTimeUtc,
+        DateTime eventStartDateTimeUtc,
+        DateTime eventEndDateTimeUtc,
         DateTime utcNow,
         double maxAllowedDistanceMeters = 500.0)
     {
@@ -83,10 +84,7 @@ public class EkipMember : BaseEntity, IAuditableEntity, IAggregateRoot
         if (AttendanceStatus == AttendanceStatus.NoShow)
             return EkipErrors.MemberMarkedAsNoShow;
 
-        var earliestCheckInUtc = eventDateTimeUtc.AddHours(-2);
-        var latestCheckInUtc = eventDateTimeUtc.AddHours(6);
-
-        if (utcNow < earliestCheckInUtc || utcNow > latestCheckInUtc)
+        if (utcNow < eventStartDateTimeUtc || utcNow > eventEndDateTimeUtc)
             return EkipErrors.CheckInTimeWindowInvalid;
 
         var distance = userLocation.DistanceInMetersTo(exactEkipLocation);

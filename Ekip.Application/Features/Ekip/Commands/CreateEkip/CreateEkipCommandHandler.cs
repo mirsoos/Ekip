@@ -80,6 +80,7 @@ internal sealed class CreateEkipCommandHandler(
                 minMembers: request.MinMembers,
                 maxMembers: request.MaxMembers,
                 eventDateTimeUtc: request.EventDateTimeUtc,
+                durationHours: request.DurationHours,
                 joinDeadlineUtc: request.JoinDeadlineUtc,
                 joinCriteria: criteriaResult.Value,
                 utcNow: utcNow,

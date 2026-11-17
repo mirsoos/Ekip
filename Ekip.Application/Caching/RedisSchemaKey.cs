@@ -11,6 +11,12 @@ public static class RedisSchemaKey
     private const string OnlinePresencePrefix = "ekip:presence:online:";
     private const string AiDailyQuotaPrefix = "ekip:quota:ai_daily:";
 
+    public static string CheckInIdempotency(Guid userId, Guid idempotencyKey)
+        => $"{IdempotencyPrefix}check_in:{userId:N}:{idempotencyKey:N}";
+
+    public static string CheckInLock(Guid userId, Guid ekipId)
+        => $"{LockPrefix}check_in:{userId:N}:{ekipId:N}";
+
     public static string ApproveApplicationIdempotency(Guid hostId, Guid idempotencyKey)
         => $"{IdempotencyPrefix}approve_app:{hostId:N}:{idempotencyKey:N}";
 

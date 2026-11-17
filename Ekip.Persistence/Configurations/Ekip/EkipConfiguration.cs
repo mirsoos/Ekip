@@ -33,6 +33,9 @@ public sealed class EkipConfiguration : IEntityTypeConfiguration<Domain.Entities
             .IsRequired()
             .HasMaxLength(100);
 
+        builder.Property(x => x.DurationHours)
+            .IsRequired();
+
         // PostGIS Geography Point (SRID 4326)
         builder.Property(x => x.ExactLocationPoint)
             .HasConversion<GeoLocationValueConverter>()

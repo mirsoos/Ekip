@@ -15,7 +15,7 @@ using Pgvector;
 namespace Ekip.Persistence.Migrations
 {
     [DbContext(typeof(EkipDbContext))]
-    [Migration("20261115132715_Initial")]
+    [Migration("20261117094506_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -915,6 +915,10 @@ namespace Ekip.Persistence.Migrations
                         .HasColumnType("character varying(4000)")
                         .HasColumnName("description");
 
+                    b.Property<double>("DurationHours")
+                        .HasColumnType("double precision")
+                        .HasColumnName("duration_hours");
+
                     b.Property<decimal?>("EstimatedCost")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
@@ -944,6 +948,11 @@ namespace Ekip.Persistence.Migrations
                     b.Property<bool>("IsDetailsPrivate")
                         .HasColumnType("boolean")
                         .HasColumnName("is_details_private");
+
+                    b.Property<string>("JoinCriteria")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("join_criteria");
 
                     b.Property<DateTime>("JoinDeadlineUtc")
                         .HasColumnType("timestamp with time zone")
@@ -3320,45 +3329,6 @@ namespace Ekip.Persistence.Migrations
                         .HasForeignKey("RecurringEkipId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_ekip_recurring_ekip_recurring_ekip_id");
-
-                    b.OwnsOne("Ekip.Domain.ValueObjects.Ekip.EkipJoinCriteria", "JoinCriteria", b1 =>
-                        {
-                            b1.Property<Guid>("EkipId");
-
-                            b1.PrimitiveCollection<string>("AllowedJoinTypes")
-                                .IsRequired();
-
-                            b1.Property<bool>("IsAutoAccept");
-
-                            b1.Property<int?>("MaxAge");
-
-                            b1.Property<int?>("MinAge");
-
-                            b1.Property<int?>("MinHonor");
-
-                            b1.Property<int?>("MinLevel");
-
-                            b1.Property<decimal?>("MinPublicScore");
-
-                            b1.Property<bool>("PremiumOnly");
-
-                            b1.Property<int>("TargetGender");
-
-                            b1.HasKey("EkipId");
-
-                            b1.ToTable("ekip");
-
-                            b1
-                                .ToJson("join_criteria")
-                                .HasColumnType("jsonb");
-
-                            b1.WithOwner()
-                                .HasForeignKey("EkipId")
-                                .HasConstraintName("fk_ekip_ekip_id");
-                        });
-
-                    b.Navigation("JoinCriteria")
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("Ekip.Domain.Entities.Ekip.EkipHostCompanion", b =>

@@ -1101,7 +1101,9 @@ namespace Ekip.Persistence.Migrations
                     approved_members_count = table.Column<int>(type: "integer", nullable: false),
                     estimated_cost = table.Column<decimal>(type: "numeric(18,2)", precision: 18, scale: 2, nullable: true),
                     event_date_time_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    duration_hours = table.Column<double>(type: "double precision", nullable: false),
                     join_deadline_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    join_criteria = table.Column<string>(type: "jsonb", nullable: false),
                     views_count = table.Column<int>(type: "integer", nullable: false),
                     moderation_status = table.Column<int>(type: "integer", nullable: false),
                     lifecycle_status = table.Column<int>(type: "integer", nullable: false),
@@ -1115,8 +1117,7 @@ namespace Ekip.Persistence.Migrations
                     deleted_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                     tags = table.Column<string[]>(type: "varchar(100)[]", nullable: false),
                     media_asset_ids = table.Column<Guid[]>(type: "uuid[]", nullable: false),
-                    xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false),
-                    join_criteria = table.Column<string>(type: "jsonb", nullable: false)
+                    xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
                 },
                 constraints: table =>
                 {

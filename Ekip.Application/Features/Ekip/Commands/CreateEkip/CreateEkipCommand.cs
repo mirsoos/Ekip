@@ -20,6 +20,7 @@ public sealed record CreateEkipCommand(
     int MinMembers,
     int? MaxMembers,
     DateTime EventDateTimeUtc,
+    double DurationHours,
     DateTime JoinDeadlineUtc,
     IReadOnlyCollection<EkipComposition> AllowedJoinTypes,
     EkipTargetGender TargetGender = EkipTargetGender.Any,

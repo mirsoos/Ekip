@@ -4,10 +4,9 @@ option csharp_namespace = "Ekip.Api.Grpc.Ekip";
 
 package ekip.v1;
 
-import "google/protobuf/timestamp.proto";
-
 service EkipGrpc {
   rpc CreateEkip (CreateEkipGrpcRequest) returns (CreateEkipGrpcResponse);
+  rpc CheckInMember (CheckInMemberGrpcRequest) returns (CheckInMemberGrpcResponse);
 }
 
 message CreateEkipGrpcRequest {
@@ -43,8 +42,21 @@ message CreateEkipGrpcRequest {
   repeated string host_companion_user_ids = 30;
   repeated string tags = 31;
   repeated string media_asset_ids = 32;
+  double duration_hours = 33;
 }
 
 message CreateEkipGrpcResponse {
   string ekip_id = 1;
+}
+
+message CheckInMemberGrpcRequest {
+  string idempotency_key = 1;
+  string ekip_id = 2;
+  string user_id = 3;
+  double latitude = 4;
+  double longitude = 5;
+}
+
+message CheckInMemberGrpcResponse {
+  bool success = 1;
 }

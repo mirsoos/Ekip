@@ -29,6 +29,8 @@ public class Ekip : BaseEntity, IAggregateRoot, IAuditableEntity, ISoftDeletable
     public int ApprovedMembersCount { get; private set; }
     public decimal? EstimatedCost { get; private set; }
     public DateTime EventDateTimeUtc { get; private set; }
+    public double DurationHours { get; private set; }
+    public DateTime EventEndDateTimeUtc => EventDateTimeUtc.AddHours(DurationHours);
     public DateTime JoinDeadlineUtc { get; private set; }
     public EkipJoinCriteria JoinCriteria { get; private set; } = null!;
     public int ViewsCount { get; private set; }
@@ -72,6 +74,7 @@ public class Ekip : BaseEntity, IAggregateRoot, IAuditableEntity, ISoftDeletable
         int? maxMembers,
         decimal? estimatedCost,
         DateTime eventDateTimeUtc,
+        double durationHours,
         DateTime joinDeadlineUtc,
         EkipJoinCriteria joinCriteria,
         EkipLifecycleStatus lifecycleStatus,
@@ -97,6 +100,7 @@ public class Ekip : BaseEntity, IAggregateRoot, IAuditableEntity, ISoftDeletable
         MaxMembers = maxMembers;
         EstimatedCost = estimatedCost;
         EventDateTimeUtc = eventDateTimeUtc;
+        DurationHours = durationHours;
         JoinDeadlineUtc = joinDeadlineUtc;
         JoinCriteria = joinCriteria;
         LifecycleStatus = lifecycleStatus;
@@ -122,6 +126,7 @@ public class Ekip : BaseEntity, IAggregateRoot, IAuditableEntity, ISoftDeletable
         int minMembers,
         int? maxMembers,
         DateTime eventDateTimeUtc,
+        double durationHours,
         DateTime joinDeadlineUtc,
         EkipJoinCriteria joinCriteria,
         DateTime utcNow,
@@ -197,6 +202,12 @@ public class Ekip : BaseEntity, IAggregateRoot, IAuditableEntity, ISoftDeletable
         {
             errors ??= [];
             errors.Add(EkipErrors.EventMustBeInFuture);
+        }
+
+        if (durationHours is < 0.5 or > 168.0)
+        {
+            errors ??= [];
+            errors.Add(EkipErrors.InvalidDurationHours);
         }
 
         if (joinDeadlineUtc <= utcNow || joinDeadlineUtc > eventDateTimeUtc)
@@ -276,6 +287,7 @@ public class Ekip : BaseEntity, IAggregateRoot, IAuditableEntity, ISoftDeletable
             maxMembers,
             estimatedCost,
             eventDateTimeUtc,
+            durationHours,
             joinDeadlineUtc,
             joinCriteria,
             initialLifecycle,

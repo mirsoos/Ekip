@@ -1,5 +1,7 @@
 ﻿using System.Globalization;
+using Ekip.Api.gRPC;
 using Ekip.Api.Grpc.Ekip;
+using Ekip.Application.Features.Ekip.Commands.CheckInEkipMember;
 using Ekip.Application.Features.Ekip.Commands.CreateEkip;
 using Ekip.Domain.Enums.Ekip;
 using Grpc.Core;
@@ -90,6 +92,7 @@ public sealed class EkipGrpcService(ISender sender) : EkipGrpc.EkipGrpcBase
             MaxMembers: request.HasMaxMembers ? request.MaxMembers : null,
             EventDateTimeUtc: eventDateTimeUtc,
             JoinDeadlineUtc: joinDeadlineUtc,
+            DurationHours: request.DurationHours,
             AllowedJoinTypes: allowedJoinTypes,
             TargetGender: (EkipTargetGender)request.TargetGender,
             MinAge: request.HasMinAge ? request.MinAge : null,
@@ -112,6 +115,38 @@ public sealed class EkipGrpcService(ISender sender) : EkipGrpc.EkipGrpcBase
         return new CreateEkipGrpcResponse
         {
             EkipId = ekipId.ToString("D")
+        };
+    }
+
+    public override async Task<CheckInMemberGrpcResponse> CheckInMember(
+        CheckInMemberGrpcRequest request,
+        ServerCallContext context)
+    {
+        var idempotencyKey = Guid.TryParse(request.IdempotencyKey, out var parsedKey)
+            ? parsedKey
+            : Guid.Empty;
+
+        var ekipId = Guid.TryParse(request.EkipId, out var parsedEkipId)
+            ? parsedEkipId
+            : Guid.Empty;
+
+        var userId = Guid.TryParse(request.UserId, out var parsedUserId)
+            ? parsedUserId
+            : Guid.Empty;
+
+        var command = new CheckInEkipMemberCommand(
+            IdempotencyKey: idempotencyKey,
+            EkipId: ekipId,
+            UserId: userId,
+            Latitude: request.Latitude,
+            Longitude: request.Longitude);
+
+        var result = await sender.Send(command, context.CancellationToken);
+        result.EnsureSuccess();
+
+        return new CheckInMemberGrpcResponse
+        {
+            Success = true
         };
     }
 }
