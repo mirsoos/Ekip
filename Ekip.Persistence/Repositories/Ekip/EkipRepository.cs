@@ -36,6 +36,12 @@ internal sealed class EkipRepository(EkipDbContext dbContext) : IEkipRepository
                         cancellationToken);
     }
 
+    public Task<bool> ExistsByIdempotencyKeyAsync(Guid idempotencyKey, CancellationToken cancellationToken = default)
+    {
+        return dbContext.Set<Domain.Entities.Ekip.Ekip>().AsNoTracking()
+            .AnyAsync(e => e.IdempotencyKey == idempotencyKey, cancellationToken);
+    }
+
     public Task<bool> CityExistsAndActiveAsync(Guid cityId, CancellationToken cancellationToken = default)
     {
         return dbContext.Set<City>()

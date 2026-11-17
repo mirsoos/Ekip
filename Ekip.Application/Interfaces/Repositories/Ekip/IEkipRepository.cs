@@ -11,6 +11,7 @@ public interface IEkipRepository
     Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
 
     Task<int> CountActiveByCreatorIdAsync(Guid creatorId, CancellationToken cancellationToken = default);
+    Task<bool> ExistsByIdempotencyKeyAsync(Guid idempotencyKey, CancellationToken cancellationToken = default);
 
     Task<bool> CityExistsAndActiveAsync(Guid cityId, CancellationToken cancellationToken = default);
     Task<Domain.Entities.Ekip.Ekip?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default);

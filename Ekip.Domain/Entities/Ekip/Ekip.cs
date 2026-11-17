@@ -484,5 +484,18 @@ public class Ekip : BaseEntity, IAggregateRoot, IAuditableEntity, ISoftDeletable
         UpdatedAtUtc = utcNow;
     }
 
+    public Result AttachRecurringPattern(Guid recurringEkipId, DateTime utcNow)
+    {
+        if (recurringEkipId == Guid.Empty)
+            throw new ArgumentException("RecurringEkipId cannot be empty.", nameof(recurringEkipId));
+
+        if (LifecycleStatus is EkipLifecycleStatus.Canceled or EkipLifecycleStatus.Completed)
+            return EkipErrors.InvalidLifecycleTransition;
+
+        RecurringEkipId = recurringEkipId;
+        UpdatedAtUtc = utcNow;
+        return Result.Success();
+    }
+
     public void IncrementViewsCount() => ViewsCount++;
 }
