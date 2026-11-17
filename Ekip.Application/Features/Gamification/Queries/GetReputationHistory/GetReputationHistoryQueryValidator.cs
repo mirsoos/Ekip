@@ -19,7 +19,8 @@ public sealed class GetReputationHistoryQueryValidator : AbstractValidator<GetRe
             .WithError(GamificationErrors.InvalidPageSize);
 
         RuleFor(x => x.Cursor)
-            .Must(cursor => CursorCodec.TryDecodeId(cursor, out _))
+            .Must(c => CursorCodec.TryDecodeId(c, out _))
+            .When(x => !string.IsNullOrWhiteSpace(x.Cursor))
             .WithError(GamificationErrors.InvalidCursor);
     }
 }

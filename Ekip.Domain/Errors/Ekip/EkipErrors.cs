@@ -243,4 +243,20 @@ public static class EkipErrors
     public static readonly Error InvalidHostComposition = Error.Validation(
         "EKIP.INVALID_HOST_COMPOSITION",
         "The specified host composition is invalid.");
+
+    public static readonly Error InvalidCursor = Error.Validation(
+        "EKIP.INVALID_CURSOR",
+        "Pagination cursor format is invalid.");
+
+    public static readonly Error InvalidPageSize = Error.Validation(
+        "EKIP.INVALID_PAGE_SIZE",
+        "PageSize must be between 1 and 50.");
+
+    public static readonly Error InvalidSearchRadius = Error.Validation(
+        "EKIP.INVALID_SEARCH_RADIUS",
+        "Search radius must be between 100 meters and 100,000 meters (100 km).");
+
+    public static readonly Error InvalidSpatialQuery = Error.Validation(
+        "EKIP.INVALID_SPATIAL_QUERY",
+        "ViewerLatitude, ViewerLongitude, and RadiusMeters must all be provided together for spatial search.");
 }

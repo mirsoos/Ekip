@@ -1,5 +1,6 @@
 ﻿using Ekip.Domain.Entities.Location;
 using Ekip.Domain.Entities.User;
+using Ekip.Domain.Enums.Ekip;
 using Ekip.Persistence.Configurations.Common;
 using Ekip.Persistence.Extensions;
 using Microsoft.EntityFrameworkCore;
@@ -122,8 +123,16 @@ public sealed class EkipConfiguration : IEntityTypeConfiguration<Domain.Entities
         // GIN Index on Tags array
         builder.HasIndex(x => x.Tags).HasMethod("gin");
 
-        // Composite Index for Main Feed Query
-        builder.HasIndex(x => new { x.CityId, x.LifecycleStatus, x.ModerationStatus, x.EventDateTimeUtc });
+        // Partial Spatial GIST Index on PublicMapPoint
+        builder.HasIndex(x => x.PublicMapPoint)
+            .HasMethod("gist")
+            .HasFilter(
+                $"is_deleted = false AND lifecycle_status IN ({(int)EkipLifecycleStatus.Published}, {(int)EkipLifecycleStatus.Full}) AND moderation_status = {(int)EkipModerationStatus.Approved}");
+
+        // Partial Composite Index for City Feed (بدون نیاز به Sort در RAM برای IN (2, 3) و Keyset روی id)
+        builder.HasIndex(x => new { x.CityId, x.EventDateTimeUtc, x.Id })
+            .HasFilter(
+                $"is_deleted = false AND lifecycle_status IN ({(int)EkipLifecycleStatus.Published}, {(int)EkipLifecycleStatus.Full}) AND moderation_status = {(int)EkipModerationStatus.Approved}");
 
         builder.HasQueryFilter(x => !x.IsDeleted);
     }

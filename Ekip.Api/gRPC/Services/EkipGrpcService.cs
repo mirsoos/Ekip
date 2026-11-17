@@ -3,7 +3,10 @@ using Ekip.Api.gRPC;
 using Ekip.Api.Grpc.Ekip;
 using Ekip.Application.Features.Ekip.Commands.CheckInEkipMember;
 using Ekip.Application.Features.Ekip.Commands.CreateEkip;
+using Ekip.Application.Features.Ekip.Queries.GetEkipDetails;
+using Ekip.Application.Features.Ekip.Queries.GetEkipFeed;
 using Ekip.Domain.Enums.Ekip;
+using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MediatR;
 
@@ -148,5 +151,170 @@ public sealed class EkipGrpcService(ISender sender) : EkipGrpc.EkipGrpcBase
         {
             Success = true
         };
+    }
+
+    public override async Task<EkipDetailsGrpcResponse> GetEkipDetails(
+        GetEkipDetailsGrpcRequest request,
+        ServerCallContext context)
+    {
+        var ekipId = Guid.TryParse(request.EkipId, out var parsedEkipId)
+            ? parsedEkipId
+            : Guid.Empty;
+
+        Guid? viewerUserId = null;
+        if (request.HasViewerUserId && !string.IsNullOrWhiteSpace(request.ViewerUserId))
+        {
+            viewerUserId = Guid.TryParse(request.ViewerUserId, out var parsedViewerId)
+                ? parsedViewerId
+                : Guid.Empty;
+        }
+
+        var result = await sender.Send(
+            new GetEkipDetailsQuery(ekipId, viewerUserId),
+            context.CancellationToken);
+
+        var dto = result.GetValueOrThrowRpc();
+
+        var joinCriteria = new EkipJoinCriteriaGrpcDto
+        {
+            TargetGender = (int)dto.JoinCriteria.TargetGender,
+            PremiumOnly = dto.JoinCriteria.PremiumOnly,
+            IsAutoAccept = dto.JoinCriteria.IsAutoAccept
+        };
+        joinCriteria.AllowedJoinTypes.AddRange(dto.JoinCriteria.AllowedJoinTypes.Select(x => (int)x));
+
+        if (dto.JoinCriteria.MinAge.HasValue)
+            joinCriteria.MinAge = dto.JoinCriteria.MinAge.Value;
+        if (dto.JoinCriteria.MaxAge.HasValue)
+            joinCriteria.MaxAge = dto.JoinCriteria.MaxAge.Value;
+        if (dto.JoinCriteria.MinLevel.HasValue)
+            joinCriteria.MinLevel = dto.JoinCriteria.MinLevel.Value;
+        if (dto.JoinCriteria.MinPublicScore.HasValue)
+            joinCriteria.MinPublicScore = (double)dto.JoinCriteria.MinPublicScore.Value;
+        if (dto.JoinCriteria.MinHonor.HasValue)
+            joinCriteria.MinHonor = dto.JoinCriteria.MinHonor.Value;
+
+        var response = new EkipDetailsGrpcResponse
+        {
+            Id = dto.Id.ToString("D"),
+            CreatorId = dto.CreatorId.ToString("D"),
+            CreatorUsername = dto.CreatorUsername,
+            CreatorFirstName = dto.CreatorFirstName,
+            CreatorLastName = dto.CreatorLastName,
+            Title = dto.Title,
+            Description = dto.Description,
+            Category = (int)dto.Category,
+            SubCategory = dto.SubCategory,
+            CityId = dto.CityId.ToString("D"),
+            LocationName = dto.LocationName,
+            IsDetailsPrivate = dto.IsDetailsPrivate,
+            CanViewExactLocation = dto.CanViewExactLocation,
+            Latitude = dto.Latitude,
+            Longitude = dto.Longitude,
+            HostComposition = (int)dto.HostComposition,
+            MinMembers = dto.MinMembers,
+            ApprovedMembersCount = dto.ApprovedMembersCount,
+            DurationHours = dto.DurationHours,
+            EventDateTimeUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(dto.EventDateTimeUtc, DateTimeKind.Utc)),
+            JoinDeadlineUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(dto.JoinDeadlineUtc, DateTimeKind.Utc)),
+            JoinCriteria = joinCriteria,
+            ViewsCount = dto.ViewsCount,
+            LifecycleStatus = (int)dto.LifecycleStatus,
+            ModerationStatus = (int)dto.ModerationStatus,
+            QuorumStatus = (int)dto.QuorumStatus,
+            CreatedAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(dto.CreatedAtUtc, DateTimeKind.Utc))
+        };
+
+        if (dto.CreatorAvatarAssetId.HasValue)
+            response.CreatorAvatarAssetId = dto.CreatorAvatarAssetId.Value.ToString("D");
+
+        if (dto.AddressDetail is not null)
+            response.AddressDetail = dto.AddressDetail;
+
+        if (dto.MaxMembers.HasValue)
+            response.MaxMembers = dto.MaxMembers.Value;
+
+        if (dto.EstimatedCost.HasValue)
+            response.EstimatedCost = (double)dto.EstimatedCost.Value;
+
+        response.Tags.AddRange(dto.Tags);
+        response.MediaAssetIds.AddRange(dto.MediaAssetIds.Select(id => id.ToString("D")));
+
+        return response;
+    }
+
+    public override async Task<GetEkipFeedGrpcResponse> GetEkipFeed(
+        GetEkipFeedGrpcRequest request,
+        ServerCallContext context)
+    {
+        var cityId = Guid.TryParse(request.CityId, out var parsedCityId)
+            ? parsedCityId
+            : Guid.Empty;
+
+        var query = new GetEkipFeedQuery(
+            CityId: cityId,
+            Category: request.HasCategory ? (EkipCategory)request.Category : null,
+            ViewerLatitude: request.HasViewerLatitude ? request.ViewerLatitude : null,
+            ViewerLongitude: request.HasViewerLongitude ? request.ViewerLongitude : null,
+            RadiusMeters: request.HasRadiusMeters ? request.RadiusMeters : null,
+            Cursor: request.HasCursor ? request.Cursor : null,
+            PageSize: request.HasPageSize ? request.PageSize : 20);
+
+        var result = await sender.Send(query, context.CancellationToken);
+        var paged = result.GetValueOrThrowRpc();
+
+        var response = new GetEkipFeedGrpcResponse
+        {
+            HasMore = paged.HasMore
+        };
+
+        if (paged.NextCursor is not null)
+            response.NextCursor = paged.NextCursor;
+
+        foreach (var item in paged.Items)
+        {
+            var grpcItem = new EkipFeedItemGrpcDto
+            {
+                Id = item.Id.ToString("D"),
+                CreatorId = item.CreatorId.ToString("D"),
+                CreatorUsername = item.CreatorUsername,
+                Title = item.Title,
+                Category = (int)item.Category,
+                SubCategory = item.SubCategory,
+                CityId = item.CityId.ToString("D"),
+                LocationName = item.LocationName,
+                IsDetailsPrivate = item.IsDetailsPrivate,
+                PublicLatitude = item.PublicLatitude,
+                PublicLongitude = item.PublicLongitude,
+                HostComposition = (int)item.HostComposition,
+                MinMembers = item.MinMembers,
+                ApprovedMembersCount = item.ApprovedMembersCount,
+                DurationHours = item.DurationHours,
+                EventDateTimeUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(item.EventDateTimeUtc, DateTimeKind.Utc)),
+                JoinDeadlineUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(item.JoinDeadlineUtc, DateTimeKind.Utc)),
+                LifecycleStatus = (int)item.LifecycleStatus
+            };
+
+            if (item.CreatorAvatarAssetId.HasValue)
+                grpcItem.CreatorAvatarAssetId = item.CreatorAvatarAssetId.Value.ToString("D");
+
+            if (item.DistanceMeters.HasValue)
+                grpcItem.DistanceMeters = item.DistanceMeters.Value;
+
+            if (item.MaxMembers.HasValue)
+                grpcItem.MaxMembers = item.MaxMembers.Value;
+
+            if (item.EstimatedCost.HasValue)
+                grpcItem.EstimatedCost = (double)item.EstimatedCost.Value;
+
+            if (item.CoverMediaAssetId.HasValue)
+                grpcItem.CoverMediaAssetId = item.CoverMediaAssetId.Value.ToString("D");
+
+            grpcItem.Tags.AddRange(item.Tags);
+
+            response.Items.Add(grpcItem);
+        }
+
+        return response;
     }
 }

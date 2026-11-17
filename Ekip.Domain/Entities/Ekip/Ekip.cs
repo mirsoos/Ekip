@@ -449,5 +449,40 @@ public class Ekip : BaseEntity, IAggregateRoot, IAuditableEntity, ISoftDeletable
         UpdatedAtUtc = utcNow;
     }
 
+    public Result ApproveModeration(DateTime utcNow)
+    {
+        if (ModerationStatus == EkipModerationStatus.Approved)
+            return Result.Success();
+
+        if (LifecycleStatus is EkipLifecycleStatus.Canceled or EkipLifecycleStatus.Completed)
+            return EkipErrors.InvalidLifecycleTransition;
+
+        ModerationStatus = EkipModerationStatus.Approved;
+        UpdatedAtUtc = utcNow;
+        return Result.Success();
+    }
+
+    public Result RejectModeration(string reason, DateTime utcNow)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+            return EkipErrors.CancellationReasonRequired;
+
+        ModerationStatus = EkipModerationStatus.Rejected;
+        UpdatedAtUtc = utcNow;
+
+        if (LifecycleStatus is not (EkipLifecycleStatus.Canceled or EkipLifecycleStatus.Completed))
+        {
+            Cancel(reason, utcNow);
+        }
+
+        return Result.Success();
+    }
+
+    public void EscalateModerationToAdmin(DateTime utcNow)
+    {
+        ModerationStatus = EkipModerationStatus.EscalatedToAdmin;
+        UpdatedAtUtc = utcNow;
+    }
+
     public void IncrementViewsCount() => ViewsCount++;
 }

@@ -71,7 +71,9 @@ public abstract class IntegrationTestBase(IntegrationTestWebAppFactory factory)
 
     protected static void AssertRpcError(RpcException ex, StatusCode expectedStatus, string expectedErrorCode)
     {
-        Assert.Equal(expectedStatus, ex.StatusCode);
+        Assert.True(
+            ex.StatusCode == expectedStatus,
+            $"Expected status '{expectedStatus}' for error '{expectedErrorCode}', but got '{ex.StatusCode}'. Detail: '{ex.Status.Detail}', x-error-code: '{ex.Trailers.GetValue("x-error-code")}'");
 
         var actualCode = ex.Trailers.GetValue("x-error-code");
         var errorsJson = ex.Trailers.GetValue("x-errors-json");

@@ -38,18 +38,25 @@ public static class CursorCodec
         if (cursor.Length > MaxCompositeCursorLength)
             return false;
 
-        Span<byte> buffer = stackalloc byte[Base64Url.GetMaxDecodedLength(cursor.Length)];
-        if (!Base64Url.TryDecodeFromChars(cursor, buffer, out var bytesWritten))
-            return false;
-
         try
         {
+            Span<byte> buffer = stackalloc byte[Base64Url.GetMaxDecodedLength(cursor.Length)];
+            if (!Base64Url.TryDecodeFromChars(cursor, buffer, out var bytesWritten))
+                return false;
+
             value = JsonSerializer.Deserialize<T?>(buffer[..bytesWritten]);
             return value.HasValue;
         }
+        catch (FormatException)
+        {
+            return false;
+        }
         catch (JsonException)
         {
-            value = null;
+            return false;
+        }
+        catch (Exception)
+        {
             return false;
         }
     }

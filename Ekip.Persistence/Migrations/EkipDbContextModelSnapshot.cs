@@ -1045,7 +1045,8 @@ namespace Ekip.Persistence.Migrations
                         .HasDatabaseName("ix_ekip_idempotency_key");
 
                     b.HasIndex("PublicMapPoint")
-                        .HasDatabaseName("ix_ekip_public_map_point");
+                        .HasDatabaseName("ix_ekip_public_map_point")
+                        .HasFilter("is_deleted = false AND lifecycle_status IN (2, 3) AND moderation_status = 2");
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("PublicMapPoint"), "gist");
 
@@ -1057,8 +1058,9 @@ namespace Ekip.Persistence.Migrations
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Tags"), "gin");
 
-                    b.HasIndex("CityId", "LifecycleStatus", "ModerationStatus", "EventDateTimeUtc")
-                        .HasDatabaseName("ix_ekip_city_id_lifecycle_status_moderation_status_event_date_");
+                    b.HasIndex("CityId", "EventDateTimeUtc", "Id")
+                        .HasDatabaseName("ix_ekip_city_id_event_date_time_utc_id")
+                        .HasFilter("is_deleted = false AND lifecycle_status IN (2, 3) AND moderation_status = 2");
 
                     b.ToTable("ekip", (string)null);
                 });

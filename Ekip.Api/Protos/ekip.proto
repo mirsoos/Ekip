@@ -4,9 +4,13 @@ option csharp_namespace = "Ekip.Api.Grpc.Ekip";
 
 package ekip.v1;
 
+import "google/protobuf/timestamp.proto";
+
 service EkipGrpc {
   rpc CreateEkip (CreateEkipGrpcRequest) returns (CreateEkipGrpcResponse);
   rpc CheckInMember (CheckInMemberGrpcRequest) returns (CheckInMemberGrpcResponse);
+  rpc GetEkipDetails (GetEkipDetailsGrpcRequest) returns (EkipDetailsGrpcResponse);
+  rpc GetEkipFeed (GetEkipFeedGrpcRequest) returns (GetEkipFeedGrpcResponse);
 }
 
 message CreateEkipGrpcRequest {
@@ -59,4 +63,100 @@ message CheckInMemberGrpcRequest {
 
 message CheckInMemberGrpcResponse {
   bool success = 1;
+}
+
+message GetEkipDetailsGrpcRequest {
+  string ekip_id = 1;
+  optional string viewer_user_id = 2;
+}
+
+message EkipJoinCriteriaGrpcDto {
+  int32 target_gender = 1;
+  repeated int32 allowed_join_types = 2;
+  optional int32 min_age = 3;
+  optional int32 max_age = 4;
+  optional int32 min_level = 5;
+  optional double min_public_score = 6;
+  optional int32 min_honor = 7;
+  bool premium_only = 8;
+  bool is_auto_accept = 9;
+}
+
+message EkipDetailsGrpcResponse {
+  string id = 1;
+  string creator_id = 2;
+  string creator_username = 3;
+  string creator_first_name = 4;
+  string creator_last_name = 5;
+  optional string creator_avatar_asset_id = 6;
+  string title = 7;
+  string description = 8;
+  int32 category = 9;
+  string sub_category = 10;
+  string city_id = 11;
+  string location_name = 12;
+  optional string address_detail = 13;
+  bool is_details_private = 14;
+  bool can_view_exact_location = 15;
+  double latitude = 16;
+  double longitude = 17;
+  int32 host_composition = 18;
+  int32 min_members = 19;
+  optional int32 max_members = 20;
+  int32 approved_members_count = 21;
+  double duration_hours = 22;
+  optional double estimated_cost = 23;
+  google.protobuf.Timestamp event_date_time_utc = 24;
+  google.protobuf.Timestamp join_deadline_utc = 25;
+  EkipJoinCriteriaGrpcDto join_criteria = 26;
+  int32 views_count = 27;
+  int32 lifecycle_status = 28;
+  int32 moderation_status = 29;
+  int32 quorum_status = 30;
+  repeated string tags = 31;
+  repeated string media_asset_ids = 32;
+  google.protobuf.Timestamp created_at_utc = 33;
+}
+
+message GetEkipFeedGrpcRequest {
+  string city_id = 1;
+  optional int32 category = 2;
+  optional double viewer_latitude = 3;
+  optional double viewer_longitude = 4;
+  optional double radius_meters = 5;
+  optional string cursor = 6;
+  optional int32 page_size = 7;
+}
+
+message EkipFeedItemGrpcDto {
+  string id = 1;
+  string creator_id = 2;
+  string creator_username = 3;
+  optional string creator_avatar_asset_id = 4;
+  string title = 5;
+  int32 category = 6;
+  string sub_category = 7;
+  string city_id = 8;
+  string location_name = 9;
+  bool is_details_private = 10;
+  double public_latitude = 11;
+  double public_longitude = 12;
+  optional double distance_meters = 13;
+  int32 host_composition = 14;
+  int32 min_members = 15;
+  optional int32 max_members = 16;
+  int32 approved_members_count = 17;
+  double duration_hours = 18;
+  optional double estimated_cost = 19;
+  google.protobuf.Timestamp event_date_time_utc = 20;
+  google.protobuf.Timestamp join_deadline_utc = 21;
+  int32 lifecycle_status = 22;
+  repeated string tags = 23;
+  optional string cover_media_asset_id = 24;
+}
+
+message GetEkipFeedGrpcResponse {
+  repeated EkipFeedItemGrpcDto items = 1;
+  optional string next_cursor = 2;
+  bool has_more = 3;
 }

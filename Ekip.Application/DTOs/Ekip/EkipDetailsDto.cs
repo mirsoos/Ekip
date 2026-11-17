@@ -1,0 +1,38 @@
+﻿using Ekip.Domain.Enums.Ekip;
+
+namespace Ekip.Application.DTOs.Ekip;
+
+public sealed record EkipDetailsDto(
+    Guid Id,
+    Guid CreatorId,
+    string CreatorUsername,
+    string CreatorFirstName,
+    string CreatorLastName,
+    Guid? CreatorAvatarAssetId,
+    string Title,
+    string Description,
+    EkipCategory Category,
+    string SubCategory,
+    Guid CityId,
+    string LocationName,
+    string? AddressDetail,
+    bool IsDetailsPrivate,
+    bool CanViewExactLocation,
+    double Latitude,
+    double Longitude,
+    EkipComposition HostComposition,
+    int MinMembers,
+    int? MaxMembers,
+    int ApprovedMembersCount,
+    double DurationHours,
+    decimal? EstimatedCost,
+    DateTime EventDateTimeUtc,
+    DateTime JoinDeadlineUtc,
+    EkipJoinCriteriaDto JoinCriteria,
+    int ViewsCount,
+    EkipLifecycleStatus LifecycleStatus,
+    EkipModerationStatus ModerationStatus,
+    QuorumStatus QuorumStatus,
+    IReadOnlyList<string> Tags,
+    IReadOnlyList<Guid> MediaAssetIds,
+    DateTime CreatedAtUtc);
