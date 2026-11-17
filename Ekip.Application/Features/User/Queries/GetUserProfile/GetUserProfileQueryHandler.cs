@@ -1,4 +1,5 @@
-﻿using Ekip.Application.Contracts;
+﻿using Ekip.Application.Caching;
+using Ekip.Application.Contracts;
 using Ekip.Application.DTOs.User;
 using Ekip.Application.Interfaces;
 using Ekip.Application.Interfaces.Queries.User;
@@ -17,7 +18,7 @@ internal sealed class GetUserProfileQueryHandler(
         GetUserProfileQuery request,
         CancellationToken cancellationToken)
     {
-        var cacheKey = $"user:profile:{request.UserId:D}";
+        var cacheKey = RedisSchemaKey.UserProfile(request.UserId);
 
         var cachedProfile = await cacheService.GetAsync<UserProfileDto>(cacheKey, cancellationToken);
         if (cachedProfile is not null)

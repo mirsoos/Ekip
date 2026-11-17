@@ -171,4 +171,8 @@ public static class UserErrors
     public static readonly Error InvalidCityId = Error.Validation(
         "USER.INVALID_CITY_ID",
         "CityId cannot be an empty GUID when provided.");
+
+    public static readonly Error ProfileNotFound = Error.NotFound(
+        "USER.PROFILE_NOT_FOUND",
+        "The requested user profile was not found.");
 }

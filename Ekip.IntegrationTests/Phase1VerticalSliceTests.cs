@@ -1,5 +1,6 @@
 ﻿using Ekip.Api.Grpc.Gamification;
 using Ekip.Api.Grpc.User;
+using Ekip.Application.Caching;
 using Ekip.Application.Interfaces;
 using Ekip.Domain.Entities.Gamification;
 using Ekip.Domain.Entities.Subscription;
@@ -10,6 +11,7 @@ using Ekip.Domain.ValueObjects.Subscription;
 using Ekip.Domain.ValueObjects.User;
 using Ekip.IntegrationTests.Infrastructure;
 using Ekip.Persistence.Context;
+using Grpc.Core;
 using Grpc.Net.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -121,7 +123,7 @@ public sealed class Phase1VerticalSliceTests(IntegrationTestWebAppFactory factor
             await uow.SaveChangesAsync();
 
             var cache = scope.ServiceProvider.GetRequiredService<ICacheService>();
-            await cache.RemoveAsync($"user:profile:{inviterId:D}");
+            await cache.RemoveAsync(RedisSchemaKey.UserProfile(inviterId));
         }
 
         // Verify EF Core HasJsonbConversion round-trip in a fresh scope
@@ -265,6 +267,172 @@ public sealed class Phase1VerticalSliceTests(IntegrationTestWebAppFactory factor
             Assert.Equal(fanIds, ledgerReferenceIds);
         }
     }
+    [Fact]
+    public async Task UserProfile_TaskBasedUpdates_And_AIEventDrift_ShouldSucceed()
+    {
+        using var channel = GrpcChannel.ForAddress(
+            "http://localhost",
+            new GrpcChannelOptions { HttpClient = factory.CreateDefaultClient() });
+
+        var userClient = new UserGrpc.UserGrpcClient(channel);
+
+        var regResponse = await userClient.RegisterUserAsync(new RegisterUserGrpcRequest
+        {
+            IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+            Username = "drift_user_" + Guid.NewGuid().ToString("N")[..8],
+            Password = "StrongPassword123!",
+            FirstName = "Sohrab",
+            LastName = "Sepehri",
+            UserGender = (int)Gender.Male,
+            BirthDate = "1990-10-07",
+            Email = "sohrab_" + Guid.NewGuid().ToString("N")[..8] + "@ekip.app"
+        });
+        var userId = regResponse.UserId;
+        var userGuid = Guid.Parse(userId);
+
+        await userClient.SetMoodWidgetAsync(new SetMoodWidgetGrpcRequest
+        {
+            UserId = userId,
+            MoodEmoji = "🎨",
+            MoodDescription = "Poetry and Art",
+            MoodColor = "#336699"
+        });
+
+        var profileWithMood = await userClient.GetUserProfileAsync(new GetUserProfileGrpcRequest { UserId = userId });
+        Assert.Equal("🎨", profileWithMood.MoodWidget?.MoodEmoji);
+
+        await userClient.SetMoodWidgetAsync(new SetMoodWidgetGrpcRequest { UserId = userId, ClearMood = true });
+        var profileNoMood = await userClient.GetUserProfileAsync(new GetUserProfileGrpcRequest { UserId = userId });
+        Assert.Null(profileNoMood.MoodWidget);
+
+        await userClient.UpdateUserInterestsAsync(new UpdateUserInterestsGrpcRequest
+        {
+            UserId = userId,
+            Interests = { "Poetry", "poetry", " POETRY ", "Nature" }
+        });
+
+        var profileInterests = await userClient.GetUserProfileAsync(new GetUserProfileGrpcRequest { UserId = userId });
+        Assert.Equal(2, profileInterests.Interests.Count);
+        Assert.Equal(["Poetry", "Nature"], profileInterests.Interests);
+
+        int initialOutboxCount;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+            initialOutboxCount = await db.Set<Ekip.Domain.Entities.User.UserProfile>().CountAsync();
+        }
+
+        await userClient.UpdateProfileDetailsAsync(new UpdateProfileDetailsGrpcRequest
+        {
+            UserId = userId,
+            FirstName = "Sohrab-Ali",
+            LastName = "Sepehri-Nia"
+        });
+
+        var profileNameUpdated = await userClient.GetUserProfileAsync(new GetUserProfileGrpcRequest { UserId = userId });
+        Assert.Equal("Sohrab-Ali", profileNameUpdated.FirstName);
+
+        await userClient.UpdateProfileDetailsAsync(new UpdateProfileDetailsGrpcRequest
+        {
+            UserId = userId,
+            FirstName = "Sohrab-Ali",
+            LastName = "Sepehri-Nia",
+            Bio = "Water, foot of the poplar, clean air.",
+            JobTitle = "Poet & Painter",
+            MbtiTypes = (int)PersonalMbtiTypes.INFP
+        });
+
+        var finalProfile = await userClient.GetUserProfileAsync(new GetUserProfileGrpcRequest { UserId = userId });
+        Assert.Equal("Water, foot of the poplar, clean air.", finalProfile.Bio);
+        Assert.Equal((int)PersonalMbtiTypes.INFP, finalProfile.MbtiTypes);
+    }
+
+    [Fact]
+    public async Task UserProfile_BoundaryViolationsAndInvalidInputs_ShouldStrictlyFail()
+    {
+        using var channel = GrpcChannel.ForAddress(
+            "http://localhost",
+            new GrpcChannelOptions { HttpClient = factory.CreateDefaultClient() });
+
+        var userClient = new UserGrpc.UserGrpcClient(channel);
+
+        var regResponse = await userClient.RegisterUserAsync(new RegisterUserGrpcRequest
+        {
+            IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+            Username = "boundary_user_" + Guid.NewGuid().ToString("N")[..8],
+            Password = "StrongPassword123!",
+            FirstName = "Nima",
+            LastName = "Yushij",
+            UserGender = (int)Gender.Male,
+            BirthDate = "1988-11-12",
+            Email = "nima_" + Guid.NewGuid().ToString("N")[..8] + "@ekip.app"
+        });
+        var validUserId = regResponse.UserId;
+
+        var nonExistentUserId = Guid.CreateVersion7().ToString("D");
+        var notFoundEx = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            await userClient.SetMoodWidgetAsync(new SetMoodWidgetGrpcRequest
+            {
+                UserId = nonExistentUserId,
+                MoodEmoji = "🔥"
+            });
+        });
+        Assert.Equal(StatusCode.NotFound, notFoundEx.StatusCode);
+        Assert.Equal("USER.PROFILE_NOT_FOUND", notFoundEx.Trailers.GetValue("x-error-code"));
+
+        var tooManyTags = Enumerable.Range(1, 21).Select(i => $"Tag_{i}").ToList();
+        var tooManyInterestsEx = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            var req = new UpdateUserInterestsGrpcRequest { UserId = validUserId };
+            req.Interests.AddRange(tooManyTags);
+            await userClient.UpdateUserInterestsAsync(req);
+        });
+        Assert.Equal(StatusCode.InvalidArgument, tooManyInterestsEx.StatusCode);
+        var interestsErrorCode = tooManyInterestsEx.Trailers.GetValue("x-error-code");
+        var interestsErrorsJson = tooManyInterestsEx.Trailers.GetValue("x-errors-json");
+        Assert.True(interestsErrorCode == "USER.TOO_MANY_INTERESTS" || (interestsErrorsJson != null && interestsErrorsJson.Contains("USER.TOO_MANY_INTERESTS")));
+
+        var invalidTagEx = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            var req = new UpdateUserInterestsGrpcRequest { UserId = validUserId };
+            req.Interests.AddRange(["ValidTag", "   ", ""]);
+            await userClient.UpdateUserInterestsAsync(req);
+        });
+        Assert.Equal(StatusCode.InvalidArgument, invalidTagEx.StatusCode);
+        var tagErrorCode = invalidTagEx.Trailers.GetValue("x-error-code");
+        var tagErrorsJson = invalidTagEx.Trailers.GetValue("x-errors-json");
+        Assert.True(tagErrorCode == "USER.INVALID_INTEREST" || (tagErrorsJson != null && tagErrorsJson.Contains("USER.INVALID_INTEREST")));
+
+        var tooManyLinksEx = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            var req = new UpdateUserSocialLinksGrpcRequest { UserId = validUserId };
+            for (var i = 1; i <= 11; i++)
+            {
+                req.SocialLinks.Add(new SocialLinkGrpcDto { Platform = $"platform_{i}", Url = $"https://link_{i}.com" });
+            }
+            await userClient.UpdateUserSocialLinksAsync(req);
+        });
+        Assert.Equal(StatusCode.InvalidArgument, tooManyLinksEx.StatusCode);
+        var linkErrorCode = tooManyLinksEx.Trailers.GetValue("x-error-code");
+        var linkErrorsJson = tooManyLinksEx.Trailers.GetValue("x-errors-json");
+        Assert.True(linkErrorCode == "USER.TOO_MANY_SOCIAL_LINKS" || (linkErrorsJson != null && linkErrorsJson.Contains("USER.TOO_MANY_SOCIAL_LINKS")));
+
+        var invalidNameEx = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            await userClient.UpdateProfileDetailsAsync(new UpdateProfileDetailsGrpcRequest
+            {
+                UserId = validUserId,
+                FirstName = "   ",
+                LastName = "ValidLastName"
+            });
+        });
+        Assert.Equal(StatusCode.InvalidArgument, invalidNameEx.StatusCode);
+        var nameErrorCode = invalidNameEx.Trailers.GetValue("x-error-code");
+        var nameErrorsJson = invalidNameEx.Trailers.GetValue("x-errors-json");
+        Assert.True(nameErrorCode == "USER.INVALID_FIRST_NAME" || (nameErrorsJson != null && nameErrorsJson.Contains("USER.INVALID_FIRST_NAME")));
+    }
+
 
     private static async Task<bool> WaitUntilAsync(Func<Task<bool>> condition, TimeSpan timeout)
     {

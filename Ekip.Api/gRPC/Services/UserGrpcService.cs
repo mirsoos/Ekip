@@ -1,6 +1,10 @@
 ﻿using System.Globalization;
 using Ekip.Api.Grpc.User;
 using Ekip.Application.Features.User.Commands.RegisterUser;
+using Ekip.Application.Features.User.Commands.SetMoodWidget;
+using Ekip.Application.Features.User.Commands.UpdateProfileDetails;
+using Ekip.Application.Features.User.Commands.UpdateUserInterests;
+using Ekip.Application.Features.User.Commands.UpdateUserSocialLinks;
 using Ekip.Application.Features.User.Queries.GetUserProfile;
 using Ekip.Domain.Enums.User;
 using Google.Protobuf.WellKnownTypes;
@@ -147,5 +151,96 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
         response.Interests.AddRange(dto.Interests);
 
         return response;
+    }
+
+    public override async Task<SetMoodWidgetGrpcResponse> SetMoodWidget(
+        SetMoodWidgetGrpcRequest request,
+        ServerCallContext context)
+    {
+        var userId = Guid.TryParse(request.UserId, out var parsedUserId)
+            ? parsedUserId
+            : Guid.Empty;
+
+        var command = new SetMoodWidgetCommand(
+            UserId: userId,
+            MoodEmoji: request.HasMoodEmoji ? request.MoodEmoji : null,
+            MoodDescription: request.HasMoodDescription ? request.MoodDescription : null,
+            MoodColor: request.HasMoodColor ? request.MoodColor : null,
+            ClearMood: request.ClearMood);
+
+        var result = await sender.Send(command, context.CancellationToken);
+        result.EnsureSuccess();
+
+        return new SetMoodWidgetGrpcResponse { Success = true };
+    }
+
+    public override async Task<UpdateUserSocialLinksGrpcResponse> UpdateUserSocialLinks(
+        UpdateUserSocialLinksGrpcRequest request,
+        ServerCallContext context)
+    {
+        var userId = Guid.TryParse(request.UserId, out var parsedUserId)
+            ? parsedUserId
+            : Guid.Empty;
+
+        var links = request.SocialLinks
+            .Select(s => new SocialLinkInput(s.Platform, s.Url))
+            .ToList()
+            .AsReadOnly();
+
+        var command = new UpdateUserSocialLinksCommand(userId, links);
+
+        var result = await sender.Send(command, context.CancellationToken);
+        result.EnsureSuccess();
+
+        return new UpdateUserSocialLinksGrpcResponse { Success = true };
+    }
+
+    public override async Task<UpdateUserInterestsGrpcResponse> UpdateUserInterests(
+        UpdateUserInterestsGrpcRequest request,
+        ServerCallContext context)
+    {
+        var userId = Guid.TryParse(request.UserId, out var parsedUserId)
+            ? parsedUserId
+            : Guid.Empty;
+
+        var interests = request.Interests.ToList().AsReadOnly();
+
+        var command = new UpdateUserInterestsCommand(userId, interests);
+
+        var result = await sender.Send(command, context.CancellationToken);
+        result.EnsureSuccess();
+
+        return new UpdateUserInterestsGrpcResponse { Success = true };
+    }
+
+    public override async Task<UpdateProfileDetailsGrpcResponse> UpdateProfileDetails(
+        UpdateProfileDetailsGrpcRequest request,
+        ServerCallContext context)
+    {
+        var userId = Guid.TryParse(request.UserId, out var parsedUserId)
+            ? parsedUserId
+            : Guid.Empty;
+
+        Guid? cityId = null;
+        if (request.HasCityId && !string.IsNullOrWhiteSpace(request.CityId))
+        {
+            cityId = Guid.TryParse(request.CityId, out var parsedCityId)
+                ? parsedCityId
+                : Guid.Empty;
+        }
+
+        var command = new UpdateProfileDetailsCommand(
+            UserId: userId,
+            FirstName: request.FirstName,
+            LastName: request.LastName,
+            Bio: request.HasBio ? request.Bio : null,
+            JobTitle: request.HasJobTitle ? request.JobTitle : null,
+            CityId: cityId,
+            MbtiTypes: request.HasMbtiTypes ? (PersonalMbtiTypes)request.MbtiTypes : null);
+
+        var result = await sender.Send(command, context.CancellationToken);
+        result.EnsureSuccess();
+
+        return new UpdateProfileDetailsGrpcResponse { Success = true };
     }
 }

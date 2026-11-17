@@ -9,6 +9,10 @@ import "google/protobuf/timestamp.proto";
 service UserGrpc {
   rpc RegisterUser (RegisterUserGrpcRequest) returns (RegisterUserGrpcResponse);
   rpc GetUserProfile (GetUserProfileGrpcRequest) returns (UserProfileGrpcResponse);
+  rpc SetMoodWidget (SetMoodWidgetGrpcRequest) returns (SetMoodWidgetGrpcResponse);
+  rpc UpdateUserSocialLinks (UpdateUserSocialLinksGrpcRequest) returns (UpdateUserSocialLinksGrpcResponse);
+  rpc UpdateUserInterests (UpdateUserInterestsGrpcRequest) returns (UpdateUserInterestsGrpcResponse);
+  rpc UpdateProfileDetails (UpdateProfileDetailsGrpcRequest) returns (UpdateProfileDetailsGrpcResponse);
 }
 
 message RegisterUserGrpcRequest {
@@ -43,7 +47,7 @@ message MoodWidgetGrpcDto {
 message SocialLinkGrpcDto {
   string platform = 1;
   string url = 2;
-  google.protobuf.Timestamp linked_at_utc = 3;
+  optional google.protobuf.Timestamp linked_at_utc = 3;
 }
 
 message UserProfileGrpcResponse {
@@ -74,4 +78,48 @@ message UserProfileGrpcResponse {
   double public_score = 25;
   int32 ratings_count = 26;
   google.protobuf.Timestamp created_at_utc = 27;
+}
+
+message SetMoodWidgetGrpcRequest {
+  string user_id = 1;
+  optional string mood_emoji = 2;
+  optional string mood_description = 3;
+  optional string mood_color = 4;
+  bool clear_mood = 5;
+}
+
+message SetMoodWidgetGrpcResponse {
+  bool success = 1;
+}
+
+message UpdateUserSocialLinksGrpcRequest {
+  string user_id = 1;
+  repeated SocialLinkGrpcDto social_links = 2;
+}
+
+message UpdateUserSocialLinksGrpcResponse {
+  bool success = 1;
+}
+
+message UpdateUserInterestsGrpcRequest {
+  string user_id = 1;
+  repeated string interests = 2;
+}
+
+message UpdateUserInterestsGrpcResponse {
+  bool success = 1;
+}
+
+message UpdateProfileDetailsGrpcRequest {
+  string user_id = 1;
+  string first_name = 2;
+  string last_name = 3;
+  optional string bio = 4;
+  optional string job_title = 5;
+  optional string city_id = 6;
+  optional int32 mbti_types = 7;
+}
+
+message UpdateProfileDetailsGrpcResponse {
+  bool success = 1;
 }
