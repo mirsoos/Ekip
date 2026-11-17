@@ -199,4 +199,48 @@ public static class EkipErrors
     public static readonly Error InvalidDurationHours = Error.Validation(
         "EKIP.INVALID_DURATION_HOURS",
         "Event duration must be between 0.5 hours (30 minutes) and 168 hours (7 days).");
+
+    public static readonly Error InvalidIdempotencyKey = Error.Validation(
+        "EKIP.INVALID_IDEMPOTENCY_KEY",
+        "IdempotencyKey is required and cannot be empty.");
+
+    public static readonly Error InvalidEkipId = Error.Validation(
+        "EKIP.INVALID_EKIP_ID",
+        "EkipId is required and cannot be empty.");
+
+    public static readonly Error InvalidCreatorId = Error.Validation(
+        "EKIP.INVALID_CREATOR_ID",
+        "CreatorId is required and cannot be empty.");
+
+    public static readonly Error InvalidCityId = Error.Validation(
+        "EKIP.INVALID_CITY_ID",
+        "CityId is required and cannot be empty.");
+
+    public static readonly Error InvalidUserId = Error.Validation(
+        "EKIP.INVALID_USER_ID",
+        "UserId is required and cannot be empty.");
+
+    public static readonly Error InvalidCompanionId = Error.Validation(
+        "EKIP.INVALID_COMPANION_ID",
+        "CompanionUserId cannot be an empty GUID.");
+
+    public static readonly Error InvalidMediaAssetId = Error.Validation(
+        "EKIP.INVALID_MEDIA_ASSET_ID",
+        "MediaAssetId cannot be an empty GUID.");
+
+    public static readonly Error InvalidRecurringEkipId = Error.Validation(
+        "EKIP.INVALID_RECURRING_EKIP_ID",
+        "RecurringEkipId cannot be an empty GUID when provided.");
+
+    public static readonly Error InvalidSponsoredPlaceId = Error.Validation(
+        "EKIP.INVALID_SPONSORED_PLACE_ID",
+        "SponsoredPlaceId cannot be an empty GUID when provided.");
+
+    public static readonly Error InvalidCategory = Error.Validation(
+        "EKIP.INVALID_CATEGORY",
+        "The specified ekip category is invalid.");
+
+    public static readonly Error InvalidHostComposition = Error.Validation(
+        "EKIP.INVALID_HOST_COMPOSITION",
+        "The specified host composition is invalid.");
 }

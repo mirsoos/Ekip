@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+option csharp_namespace = "Ekip.Api.Grpc.UserRelation";
+
+package ekip.user_relation.v1;
+
+service UserRelationGrpc {
+  rpc SendFriendRequest (SendFriendRequestGrpcRequest) returns (UserRelationActionGrpcResponse);
+  rpc RespondFriendRequest (RespondFriendRequestGrpcRequest) returns (UserRelationActionGrpcResponse);
+  rpc UnfollowUser (UnfollowUserGrpcRequest) returns (UserRelationActionGrpcResponse);
+  rpc BlockUser (BlockUserGrpcRequest) returns (UserRelationActionGrpcResponse);
+  rpc UnblockUser (UnblockUserGrpcRequest) returns (UserRelationActionGrpcResponse);
+}
+
+message SendFriendRequestGrpcRequest {
+  string requester_id = 1;
+  string target_user_id = 2;
+}
+
+message RespondFriendRequestGrpcRequest {
+  string actor_user_id = 1;
+  string requester_id = 2;
+  bool accept = 3;
+}
+
+message UnfollowUserGrpcRequest {
+  string actor_user_id = 1;
+  string target_user_id = 2;
+}
+
+message BlockUserGrpcRequest {
+  string blocker_id = 1;
+  string target_user_id = 2;
+}
+
+message UnblockUserGrpcRequest {
+  string actor_user_id = 1;
+  string target_user_id = 2;
+}
+
+message UserRelationActionGrpcResponse {
+  bool success = 1;
+}

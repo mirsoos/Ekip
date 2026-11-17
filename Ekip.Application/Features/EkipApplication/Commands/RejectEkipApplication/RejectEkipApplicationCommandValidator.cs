@@ -8,14 +8,21 @@ public sealed class RejectEkipApplicationCommandValidator : AbstractValidator<Re
 {
     public RejectEkipApplicationCommandValidator()
     {
+        RuleFor(x => x.IdempotencyKey)
+            .NotEmpty()
+            .WithError(EkipApplicationErrors.InvalidIdempotencyKey);
+
         RuleFor(x => x.ApplicationId)
-            .NotEmpty().WithError(EkipApplicationErrors.ApplicationNotFound);
+            .NotEmpty()
+            .WithError(EkipApplicationErrors.InvalidApplicationId);
 
         RuleFor(x => x.HostUserId)
-            .NotEmpty().WithError(EkipApplicationErrors.UnauthorizedHostAction);
+            .NotEmpty()
+            .WithError(EkipApplicationErrors.InvalidHostUserId);
 
         RuleFor(x => x.Reason)
-            .MaximumLength(500).When(x => !string.IsNullOrWhiteSpace(x.Reason))
-            .WithError(EkipApplicationErrors.InvalidStatusTransition);
+            .MaximumLength(500)
+            .When(x => !string.IsNullOrWhiteSpace(x.Reason))
+            .WithError(EkipApplicationErrors.InvalidRejectionReason);
     }
 }

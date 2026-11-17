@@ -56,6 +56,7 @@ app.MapGrpcService<UserGrpcService>();
 app.MapGrpcService<GamificationGrpcService>();
 app.MapGrpcService<EkipGrpcService>();
 app.MapGrpcService<EkipApplicationGrpcService>();
+app.MapGrpcService<UserRelationGrpcService>();
 app.MapControllers();
 
 app.Run();

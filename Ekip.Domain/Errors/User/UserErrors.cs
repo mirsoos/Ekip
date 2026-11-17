@@ -175,4 +175,20 @@ public static class UserErrors
     public static readonly Error ProfileNotFound = Error.NotFound(
         "USER.PROFILE_NOT_FOUND",
         "The requested user profile was not found.");
+
+    public static readonly Error RelationNotFound = Error.NotFound(
+        "USER.RELATION_NOT_FOUND",
+        "The relationship between these users was not found.");
+
+    public static readonly Error RelationAlreadyPending = Error.Conflict(
+        "USER.RELATION_ALREADY_PENDING",
+        "A connection request is already pending between these users.");
+
+    public static readonly Error RelationAlreadyAccepted = Error.Conflict(
+        "USER.RELATION_ALREADY_ACCEPTED",
+        "You are already connected with this user.");
+
+    public static readonly Error BlockedByUser = Error.Forbidden(
+        "USER.BLOCKED_BY_USER",
+        "You cannot perform this action because you are blocked by this user.");
 }

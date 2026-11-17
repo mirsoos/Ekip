@@ -111,4 +111,32 @@ public static class EkipApplicationErrors
     public static readonly Error CannotApproveCapacityExceeded = Error.Conflict(
         "APPLICATION.CAPACITY_EXCEEDED",
         "Approving this party size would exceed the maximum capacity of the ekip.");
+
+    public static readonly Error InvalidIdempotencyKey = Error.Validation(
+        "APPLICATION.INVALID_IDEMPOTENCY_KEY",
+        "IdempotencyKey is required and cannot be empty.");
+
+    public static readonly Error InvalidApplicationId = Error.Validation(
+        "APPLICATION.INVALID_APPLICATION_ID",
+        "ApplicationId is required and cannot be empty.");
+
+    public static readonly Error InvalidEkipId = Error.Validation(
+        "APPLICATION.INVALID_EKIP_ID",
+        "EkipId is required and cannot be empty.");
+
+    public static readonly Error InvalidApplicantId = Error.Validation(
+        "APPLICATION.INVALID_APPLICANT_ID",
+        "ApplicantId is required and cannot be empty.");
+
+    public static readonly Error InvalidHostUserId = Error.Validation(
+        "APPLICATION.INVALID_HOST_USER_ID",
+        "HostUserId is required and cannot be empty.");
+
+    public static readonly Error InvalidCompanionId = Error.Validation(
+        "APPLICATION.INVALID_COMPANION_ID",
+        "CompanionUserId cannot be an empty GUID.");
+
+    public static readonly Error InvalidRejectionReason = Error.Validation(
+        "APPLICATION.INVALID_REJECTION_REASON",
+        "Rejection reason cannot exceed 500 characters.");
 }

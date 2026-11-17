@@ -9,9 +9,19 @@ public sealed class UpdateUserSocialLinksCommandValidator : AbstractValidator<Up
     public UpdateUserSocialLinksCommandValidator()
     {
         RuleFor(x => x.UserId)
-            .NotEmpty().WithError(UserErrors.ProfileNotFound);
+            .NotEmpty()
+            .WithError(UserErrors.InvalidUserId);
 
         RuleFor(x => x.Links)
-            .NotNull().WithError(UserErrors.TooManySocialLinks);
+            .NotNull()
+            .WithError(UserErrors.InvalidSocialLink);
+
+        RuleFor(x => x.Links)
+            .Must(links => links is null || links.Count <= 10)
+            .WithError(UserErrors.TooManySocialLinks);
+
+        RuleForEach(x => x.Links)
+            .Must(l => l is not null && !string.IsNullOrWhiteSpace(l.Platform) && !string.IsNullOrWhiteSpace(l.Url))
+            .WithError(UserErrors.InvalidSocialLink);
     }
 }

@@ -76,6 +76,7 @@ public static class DependencyInjection
         services.AddScoped<IEkipRepository, EkipRepository>();
         services.AddScoped<IEkipMemberRepository, EkipMemberRepository>();
         services.AddScoped<IEkipApplicationRepository, EkipApplicationRepository>();
+        services.AddScoped<IUserRelationRepository, UserRelationRepository>();
 
         return services;
     }

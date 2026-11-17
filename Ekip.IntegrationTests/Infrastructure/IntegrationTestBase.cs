@@ -1,0 +1,100 @@
+﻿using Ekip.Api.Grpc.User;
+using Ekip.Domain.Entities.Location;
+using Ekip.Domain.Enums.User;
+using Ekip.Domain.ValueObjects.Ekip;
+using Ekip.Persistence.Context;
+using Grpc.Core;
+using Grpc.Net.Client;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace Ekip.IntegrationTests.Infrastructure;
+
+public abstract class IntegrationTestBase(IntegrationTestWebAppFactory factory)
+{
+    protected IntegrationTestWebAppFactory Factory { get; } = factory;
+
+    protected GrpcChannel CreateGrpcChannel() =>
+        GrpcChannel.ForAddress(
+            "http://localhost",
+            new GrpcChannelOptions { HttpClient = Factory.CreateDefaultClient() });
+
+    protected async Task<Guid> RegisterTestUserAsync(
+        UserGrpc.UserGrpcClient userClient,
+        string prefix = "user",
+        Gender gender = Gender.Male,
+        string birthDate = "1995-01-01")
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var response = await userClient.RegisterUserAsync(new RegisterUserGrpcRequest
+        {
+            IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+            Username = $"{prefix}_{suffix}",
+            Password = "StrongPassword123!",
+            FirstName = "Test",
+            LastName = prefix,
+            UserGender = (int)gender,
+            BirthDate = birthDate,
+            Email = $"{prefix}_{suffix}@ekip.app"
+        });
+
+        return Guid.Parse(response.UserId);
+    }
+
+    protected async Task<Guid> GetOrCreateTestCityIdAsync()
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+
+        var existingCityId = await db.Set<City>()
+            .Where(c => c.IsActive)
+            .Select(c => (Guid?)c.Id)
+            .FirstOrDefaultAsync();
+
+        if (existingCityId.HasValue)
+            return existingCityId.Value;
+
+        var nowUtc = DateTime.UtcNow;
+        var country = Country.Create("ایران", "Iran", "IR", "+98", "IRR", "Asia/Tehran", nowUtc);
+        var province = Province.Create(country.Id, "تهران", "Tehran", nowUtc);
+        var cityCenter = GeoLocation.Create(35.6892, 51.3890).Value;
+        var city = City.Create(country.Id, province.Id, "تهران", "Tehran", cityCenter, nowUtc);
+
+        db.Set<Country>().Add(country);
+        db.Set<Province>().Add(province);
+        db.Set<City>().Add(city);
+        await db.SaveChangesAsync();
+
+        return city.Id;
+    }
+
+    protected static void AssertRpcError(RpcException ex, StatusCode expectedStatus, string expectedErrorCode)
+    {
+        Assert.Equal(expectedStatus, ex.StatusCode);
+
+        var actualCode = ex.Trailers.GetValue("x-error-code");
+        var errorsJson = ex.Trailers.GetValue("x-errors-json");
+
+        var matched = actualCode == expectedErrorCode ||
+                      (errorsJson is not null && errorsJson.Contains(expectedErrorCode));
+
+        Assert.True(
+            matched,
+            $"Expected error code '{expectedErrorCode}' was not found. actual x-error-code: '{actualCode}', x-errors-json: '{errorsJson}'");
+    }
+
+    protected static async Task<bool> WaitUntilAsync(Func<Task<bool>> condition, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (await condition())
+                return true;
+
+            await Task.Delay(250);
+        }
+
+        return false;
+    }
+}

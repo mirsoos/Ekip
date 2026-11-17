@@ -9,9 +9,21 @@ public sealed class UpdateUserInterestsCommandValidator : AbstractValidator<Upda
     public UpdateUserInterestsCommandValidator()
     {
         RuleFor(x => x.UserId)
-            .NotEmpty().WithError(UserErrors.ProfileNotFound);
+            .NotEmpty()
+            .WithError(UserErrors.InvalidUserId);
 
         RuleFor(x => x.Interests)
-            .NotNull().WithError(UserErrors.InvalidInterest);
+            .NotNull()
+            .WithError(UserErrors.InvalidInterest);
+
+        RuleFor(x => x.Interests)
+            .Must(interests => interests is null || interests.Count <= 20)
+            .WithError(UserErrors.TooManyInterests);
+
+        RuleForEach(x => x.Interests)
+            .NotEmpty()
+            .WithError(UserErrors.InvalidInterest)
+            .MaximumLength(100)
+            .WithError(UserErrors.InvalidInterest);
     }
 }

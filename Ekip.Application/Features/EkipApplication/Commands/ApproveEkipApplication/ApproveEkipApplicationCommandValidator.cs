@@ -8,10 +8,16 @@ public sealed class ApproveEkipApplicationCommandValidator : AbstractValidator<A
 {
     public ApproveEkipApplicationCommandValidator()
     {
+        RuleFor(x => x.IdempotencyKey)
+            .NotEmpty()
+            .WithError(EkipApplicationErrors.InvalidIdempotencyKey);
+
         RuleFor(x => x.ApplicationId)
-            .NotEmpty().WithError(EkipApplicationErrors.ApplicationNotFound);
+            .NotEmpty()
+            .WithError(EkipApplicationErrors.InvalidApplicationId);
 
         RuleFor(x => x.HostUserId)
-            .NotEmpty().WithError(EkipApplicationErrors.UnauthorizedHostAction);
+            .NotEmpty()
+            .WithError(EkipApplicationErrors.InvalidHostUserId);
     }
 }
