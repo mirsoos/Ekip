@@ -14,6 +14,12 @@ public static class RedisSchemaKey
     public static string CreateEkipIdempotency(Guid creatorId, Guid idempotencyKey)
         => $"{IdempotencyPrefix}create_ekip:{creatorId:N}:{idempotencyKey:N}";
 
+    public static string ApplyEkipIdempotency(Guid applicantId, Guid idempotencyKey)
+        => $"{IdempotencyPrefix}apply_ekip:{applicantId:N}:{idempotencyKey:N}";
+
+    public static string ApplyEkipLock(Guid applicantId, Guid ekipId)
+        => $"{LockPrefix}apply_ekip:{applicantId:N}:{ekipId:N}";
+
     public static string CreateEkipLock(Guid creatorId, Guid idempotencyKey)
         => $"{LockPrefix}create_ekip:{creatorId:N}:{idempotencyKey:N}";
 

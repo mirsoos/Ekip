@@ -34,7 +34,11 @@ internal sealed class GamificationRepository(EkipDbContext dbContext) : IGamific
         return dbContext.Set<ReputationLedger>()
             .AnyAsync(l => l.IdempotencyKey == idempotencyKey, cancellationToken);
     }
-
+    public Task<UserGamificationSummary?> GetSummaryByUserIdAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        return dbContext.Set<UserGamificationSummary>().AsNoTracking()
+            .FirstOrDefaultAsync(s => s.UserId == userId, cancellationToken);
+    }
     public void AddSummary(UserGamificationSummary summary)
     {
         dbContext.Set<UserGamificationSummary>().Add(summary);

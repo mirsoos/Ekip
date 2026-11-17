@@ -1,8 +1,11 @@
 ﻿using Ekip.Api.Grpc.Ekip;
+using Ekip.Api.Grpc.EkipApplication;
 using Ekip.Api.Grpc.User;
 using Ekip.Domain.Entities.Ekip;
+using Ekip.Domain.Entities.EkipApplication;
 using Ekip.Domain.Entities.Location;
 using Ekip.Domain.Enums.Ekip;
+using Ekip.Domain.Enums.EkipApplication;
 using Ekip.Domain.Enums.User;
 using Ekip.Domain.ValueObjects.Ekip;
 using Ekip.IntegrationTests.Infrastructure;
@@ -57,10 +60,8 @@ public sealed class EkipPhase2VerticalSliceTests(IntegrationTestWebAppFactory fa
 
         var nowUtc = DateTime.UtcNow;
 
-        // ۱. دریافت یا ساخت شهر معتبر در دیتابیس
         var cityId = await GetOrCreateTestCityIdAsync();
 
-        // ۲. ثبت‌نام میزبان واقعی با gRPC
         var hostRegisterResponse = await userClient.RegisterUserAsync(new RegisterUserGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
@@ -75,7 +76,6 @@ public sealed class EkipPhase2VerticalSliceTests(IntegrationTestWebAppFactory fa
 
         var creatorId = Guid.Parse(hostRegisterResponse.UserId);
 
-        // ۳. ساخت اکیپ با لوکیشن خصوصی با gRPC
         var ekipIdempotencyKey = Guid.CreateVersion7().ToString("D");
         const double exactLat = 35.7760;
         const double exactLon = 51.4110;
@@ -111,11 +111,9 @@ public sealed class EkipPhase2VerticalSliceTests(IntegrationTestWebAppFactory fa
         var createResponse1 = await ekipClient.CreateEkipAsync(createRequest);
         var ekipId = Guid.Parse(createResponse1.EkipId);
 
-        // ۴. آزمون Idempotency: بازپخش دقیق
         var createResponse2 = await ekipClient.CreateEkipAsync(createRequest);
         Assert.Equal(createResponse1.EkipId, createResponse2.EkipId);
 
-        // ۵. راستی‌آزمایی ریاضی حریم خصوصی و Jitter مکانی
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
@@ -126,18 +124,14 @@ public sealed class EkipPhase2VerticalSliceTests(IntegrationTestWebAppFactory fa
             Assert.Equal(1, ekip.ApprovedMembersCount);
             Assert.True(ekip.IsDetailsPrivate);
 
-            // بررسی مختصات دقیق
             Assert.Equal(exactLat, ekip.ExactLocationPoint.Latitude);
             Assert.Equal(exactLon, ekip.ExactLocationPoint.Longitude);
 
-            // اثبات عدم نشت مختصات دقیق به نقشه عمومی
             Assert.NotEqual(ekip.ExactLocationPoint, ekip.PublicMapPoint);
 
-            // سنجش فاصله ریاضی Haversine (بین ۲۹۰ تا ۵۱۰ متر)
             var jitterDistanceMeters = ekip.ExactLocationPoint.DistanceInMetersTo(ekip.PublicMapPoint);
             Assert.InRange(jitterDistanceMeters, 290.0, 510.0);
 
-            // ۶. راستی‌آزمایی عضویت میزبان
             var hostMember = await db.Set<EkipMember>().SingleAsync(m => m.EkipId == ekipId && m.UserId == creatorId);
             Assert.Equal(EkipRole.Host, hostMember.Role);
             Assert.Equal(EkipMembershipStatus.Active, hostMember.MembershipStatus);
@@ -145,7 +139,6 @@ public sealed class EkipPhase2VerticalSliceTests(IntegrationTestWebAppFactory fa
             Assert.Null(hostMember.ApplicationId);
         }
 
-        // ۷. آزمون استرس سهمیه پلن
         var req2 = createRequest.Clone();
         req2.IdempotencyKey = Guid.CreateVersion7().ToString("D");
         req2.Title = "Second Active Ekip";
@@ -156,7 +149,6 @@ public sealed class EkipPhase2VerticalSliceTests(IntegrationTestWebAppFactory fa
         req3.Title = "Third Active Ekip";
         await ekipClient.CreateEkipAsync(req3);
 
-        // اکیپ چهارم: فراتر از سقف ۳ اکیپ فعال
         var req4 = createRequest.Clone();
         req4.IdempotencyKey = Guid.CreateVersion7().ToString("D");
         req4.Title = "Fourth Over-Limit Ekip";
@@ -191,7 +183,6 @@ public sealed class EkipPhase2VerticalSliceTests(IntegrationTestWebAppFactory fa
         var ekipClient = new EkipGrpc.EkipGrpcClient(channel);
         var nowUtc = DateTime.UtcNow;
 
-        // دریافت یا ساخت شهر معتبر به صورت ایزوله و مطمئن
         var validCityId = await GetOrCreateTestCityIdAsync();
 
         var request = new CreateEkipGrpcRequest
@@ -234,5 +225,140 @@ public sealed class EkipPhase2VerticalSliceTests(IntegrationTestWebAppFactory fa
         Assert.True(
             containsExpectedCode,
             $"Expected error code '{expectedErrorCode}' was not found. actual x-error-code: '{actualErrorCode}', x-errors-json: '{errorsJson}'");
+    }
+
+    [Fact]
+    public async Task ConcurrentApplications_ForLastRemainingSeats_WithAutoAccept_ShouldStrictlyEnforceCapacityAndPreventOverbooking()
+    {
+        using var channel = GrpcChannel.ForAddress(
+            "http://localhost",
+            new GrpcChannelOptions { HttpClient = factory.CreateDefaultClient() });
+
+        var userClient = new UserGrpc.UserGrpcClient(channel);
+        var ekipClient = new EkipGrpc.EkipGrpcClient(channel);
+        var applicationClient = new EkipApplicationGrpc.EkipApplicationGrpcClient(channel);
+
+        var nowUtc = DateTime.UtcNow;
+        var cityId = await GetOrCreateTestCityIdAsync();
+
+        var hostResponse = await userClient.RegisterUserAsync(new RegisterUserGrpcRequest
+        {
+            IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+            Username = "host_capacity_hero",
+            Password = "StrongPassword123!",
+            FirstName = "Sina",
+            LastName = "Tehrani",
+            UserGender = (int)Gender.Male,
+            BirthDate = "1993-04-10",
+            Email = "host_capacity@ekip.app"
+        });
+
+        var hostId = Guid.Parse(hostResponse.UserId);
+
+        const int totalCapacity = 3;
+        var createEkipRequest = new CreateEkipGrpcRequest
+        {
+            IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+            CreatorId = hostId.ToString("D"),
+            Title = "Limited Capacity Boardgame Session",
+            Description = "Only 2 spots available! Highly competitive seats.",
+            Category = (int)EkipCategory.Entertainment,
+            SubCategory = "Boardgames",
+            CityId = cityId.ToString("D"),
+            LocationName = "Downtown Cafe",
+            AddressDetail = "Enghelab Square, Corner 5th",
+            Latitude = 35.7000,
+            Longitude = 51.3900,
+            IsDetailsPrivate = false,
+            HostComposition = (int)EkipComposition.Solo,
+            MinMembers = 2,
+            MaxMembers = totalCapacity,
+            EventDateTimeUtc = nowUtc.AddDays(4).ToString("O"),
+            JoinDeadlineUtc = nowUtc.AddDays(2).ToString("O"),
+            TargetGender = (int)EkipTargetGender.Any,
+            PremiumOnly = false,
+            IsAutoAccept = true
+        };
+
+        createEkipRequest.AllowedJoinTypes.Add((int)EkipComposition.Solo);
+
+        var ekipResponse = await ekipClient.CreateEkipAsync(createEkipRequest);
+        var ekipId = Guid.Parse(ekipResponse.EkipId);
+
+        const int applicantsCount = 10;
+        var applicantRegisterTasks = Enumerable.Range(1, applicantsCount).Select(async index =>
+        {
+            return await userClient.RegisterUserAsync(new RegisterUserGrpcRequest
+            {
+                IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+                Username = $"applicant_{index}_{Guid.NewGuid():N}"[..20],
+                Password = "StrongPassword123!",
+                FirstName = $"Applicant{index}",
+                LastName = "Gamer",
+                UserGender = (int)Gender.Female,
+                BirthDate = "1997-08-15",
+                Email = $"app_{index}_{Guid.NewGuid():N}"[..25] + "@ekip.app"
+            });
+        });
+
+        var registeredApplicants = await Task.WhenAll(applicantRegisterTasks);
+        var applicantIds = registeredApplicants.Select(r => Guid.Parse(r.UserId)).ToList();
+
+        var applyTasks = applicantIds.Select(async applicantId =>
+        {
+            return await applicationClient.ApplyToEkipAsync(new ApplyToEkipGrpcRequest
+            {
+                IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+                EkipId = ekipId.ToString("D"),
+                ApplicantId = applicantId.ToString("D"),
+                JoinType = (int)EkipComposition.Solo,
+                IntroNote = "I am a passionate strategic boardgamer ready to join!"
+            });
+        });
+
+        var applyResponses = await Task.WhenAll(applyTasks);
+        Assert.Equal(applicantsCount, applyResponses.Length);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+
+            var ekip = await db.Set<Domain.Entities.Ekip.Ekip>().SingleAsync(e => e.Id == ekipId);
+            Assert.Equal(totalCapacity, ekip.ApprovedMembersCount);
+            Assert.Equal(EkipLifecycleStatus.Full, ekip.LifecycleStatus);
+
+            var members = await db.Set<EkipMember>()
+                .Where(m => m.EkipId == ekipId)
+                .ToListAsync();
+
+            Assert.Equal(totalCapacity, members.Count);
+            Assert.Single(members, m => m.Role == EkipRole.Host && m.UserId == hostId);
+            Assert.Equal(2, members.Count(m => m.Role == EkipRole.Participant));
+
+            var applications = await db.Set<EkipApplication>()
+                .Where(a => a.EkipId == ekipId)
+                .OrderBy(a => a.CreatedAtUtc)
+                .ToListAsync();
+
+            Assert.Equal(applicantsCount, applications.Count);
+
+            var approvedCount = applications.Count(a => a.ApplicationStatus == EkipApplicationStatus.Approved);
+            var waitlistedCount = applications.Count(a => a.ApplicationStatus == EkipApplicationStatus.Waitlisted);
+
+            Assert.Equal(2, approvedCount);
+            Assert.Equal(8, waitlistedCount);
+
+            var approvedApplicantIds = applications
+                .Where(a => a.ApplicationStatus == EkipApplicationStatus.Approved)
+                .Select(a => a.ApplicantId)
+                .ToHashSet();
+
+            var participantMemberUserIds = members
+                .Where(m => m.Role == EkipRole.Participant)
+                .Select(m => m.UserId)
+                .ToHashSet();
+
+            Assert.Equal(approvedApplicantIds, participantMemberUserIds);
+        }
     }
 }

@@ -47,4 +47,56 @@ public static class EkipApplicationErrors
     public static readonly Error CannotCancelProcessedApplication = Error.Conflict(
         "APPLICATION.CANNOT_CANCEL_PROCESSED",
         "Cannot cancel an application that has already been approved, rejected, or invalidated.");
+
+    public static readonly Error HostCannotApplyToOwnEkip = Error.Conflict(
+        "APPLICATION.HOST_CANNOT_APPLY_TO_OWN_EKIP",
+        "The host creator cannot apply to their own ekip.");
+
+    public static readonly Error AlreadyActiveMember = Error.Conflict(
+        "APPLICATION.ALREADY_ACTIVE_MEMBER",
+        "You are already an active member of this ekip.");
+
+    public static readonly Error AlreadyHasActiveApplication = Error.Conflict(
+        "APPLICATION.ALREADY_HAS_ACTIVE_APPLICATION",
+        "You already have a pending or approved active application for this ekip.");
+
+    public static readonly Error EkipNotAcceptingApplications = Error.Conflict(
+        "APPLICATION.EKIP_NOT_ACCEPTING_APPLICATIONS",
+        "This ekip is not currently open for new applications.");
+
+    public static readonly Error JoinDeadlinePassed = Error.Validation(
+        "APPLICATION.JOIN_DEADLINE_PASSED",
+        "The deadline for joining this ekip has already passed.");
+
+    public static readonly Error CriteriaGenderMismatch = Error.Validation(
+        "APPLICATION.CRITERIA_GENDER_MISMATCH",
+        "Your gender does not match the target gender criteria for this ekip.");
+
+    public static readonly Error CriteriaJoinTypeNotAllowed = Error.Validation(
+        "APPLICATION.CRITERIA_JOIN_TYPE_NOT_ALLOWED",
+        "The chosen join type composition is not allowed by this ekip's criteria.");
+
+    public static readonly Error CriteriaUnderMinAge = Error.Validation(
+        "APPLICATION.CRITERIA_UNDER_MIN_AGE",
+        "You do not meet the minimum age requirement for this ekip.");
+
+    public static readonly Error CriteriaOverMaxAge = Error.Validation(
+        "APPLICATION.CRITERIA_OVER_MAX_AGE",
+        "You exceed the maximum age limit for this ekip.");
+
+    public static readonly Error CriteriaLevelTooLow = Error.Validation(
+        "APPLICATION.CRITERIA_LEVEL_TOO_LOW",
+        "Your gamification level is lower than the required minimum level.");
+
+    public static readonly Error CriteriaScoreTooLow = Error.Validation(
+        "APPLICATION.CRITERIA_SCORE_TOO_LOW",
+        "Your public rating score is lower than the required minimum score.");
+
+    public static readonly Error CriteriaHonorTooLow = Error.Validation(
+        "APPLICATION.CRITERIA_HONOR_TOO_LOW",
+        "Your honor trust score is lower than the required minimum honor.");
+
+    public static readonly Error CriteriaPremiumRequired = Error.Forbidden(
+        "APPLICATION.CRITERIA_PREMIUM_REQUIRED",
+        "This ekip is exclusive to premium subscribed members.");
 }

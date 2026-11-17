@@ -41,4 +41,14 @@ internal sealed class EkipRepository(EkipDbContext dbContext) : IEkipRepository
         return dbContext.Set<City>()
             .AnyAsync(c => c.Id == cityId && c.IsActive, cancellationToken);
     }
+    public async Task<Domain.Entities.Ekip.Ekip?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM ekip WHERE id = {id} FOR UPDATE",
+            cancellationToken);
+
+        return await dbContext.Set<Domain.Entities.Ekip.Ekip>()
+            .Include(e => e.HostCompanions)
+            .FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+    }
 }

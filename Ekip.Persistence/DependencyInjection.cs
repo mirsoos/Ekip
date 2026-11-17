@@ -2,6 +2,7 @@
 using Ekip.Application.Interfaces.Queries.Gamification;
 using Ekip.Application.Interfaces.Queries.User;
 using Ekip.Application.Interfaces.Repositories.Ekip;
+using Ekip.Application.Interfaces.Repositories.EkipApplication;
 using Ekip.Application.Interfaces.Repositories.Gamification;
 using Ekip.Application.Interfaces.Repositories.User;
 using Ekip.Persistence.Context;
@@ -10,6 +11,7 @@ using Ekip.Persistence.Queries.Gamification;
 using Ekip.Persistence.Queries.User;
 using Ekip.Persistence.Repositories;
 using Ekip.Persistence.Repositories.Ekip;
+using Ekip.Persistence.Repositories.EkipApplication;
 using Ekip.Persistence.Repositories.Gamification;
 using Ekip.Persistence.Repositories.User;
 using Microsoft.EntityFrameworkCore;
@@ -73,6 +75,7 @@ public static class DependencyInjection
         services.AddScoped<IGamificationQueries, GamificationQueries>();
         services.AddScoped<IEkipRepository, EkipRepository>();
         services.AddScoped<IEkipMemberRepository, EkipMemberRepository>();
+        services.AddScoped<IEkipApplicationRepository, EkipApplicationRepository>();
 
         return services;
     }

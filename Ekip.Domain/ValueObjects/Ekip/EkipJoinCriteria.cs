@@ -1,7 +1,9 @@
-﻿using System.Text.Json.Serialization;
-using Ekip.Domain.Enums.Ekip;
+﻿using Ekip.Domain.Enums.Ekip;
+using Ekip.Domain.Enums.User;
 using Ekip.Domain.Errors.Ekip;
+using Ekip.Domain.Errors.EkipApplication;
 using Ekip.Domain.Results;
+using System.Text.Json.Serialization;
 
 namespace Ekip.Domain.ValueObjects.Ekip;
 
@@ -119,6 +121,83 @@ public sealed record EkipJoinCriteria
             minHonor,
             premiumOnly,
             isAutoAccept);
+    }
+
+    public Result EvaluateApplicant(
+        Gender gender,
+        DateOnly birthDate,
+        int level,
+        decimal publicScore,
+        int honor,
+        EkipComposition joinType,
+        DateTime utcNow,
+        bool isPremium = false)
+    {
+        List<Error>? errors = null;
+
+        if (TargetGender == EkipTargetGender.MaleOnly && gender != Gender.Male)
+        {
+            errors ??= [];
+            errors.Add(EkipApplicationErrors.CriteriaGenderMismatch);
+        }
+        else if (TargetGender == EkipTargetGender.FemaleOnly && gender != Gender.Female)
+        {
+            errors ??= [];
+            errors.Add(EkipApplicationErrors.CriteriaGenderMismatch);
+        }
+
+        if (!AllowedJoinTypes.Contains(joinType))
+        {
+            errors ??= [];
+            errors.Add(EkipApplicationErrors.CriteriaJoinTypeNotAllowed);
+        }
+
+        var age = utcNow.Year - birthDate.Year;
+        if (birthDate > DateOnly.FromDateTime(utcNow.AddYears(-age)))
+            age--;
+
+        if (MinAge.HasValue && age < MinAge.Value)
+        {
+            errors ??= [];
+            errors.Add(EkipApplicationErrors.CriteriaUnderMinAge);
+        }
+
+        if (MaxAge.HasValue && age > MaxAge.Value)
+        {
+            errors ??= [];
+            errors.Add(EkipApplicationErrors.CriteriaOverMaxAge);
+        }
+
+        if (MinLevel.HasValue && level < MinLevel.Value)
+        {
+            errors ??= [];
+            errors.Add(EkipApplicationErrors.CriteriaLevelTooLow);
+        }
+
+        if (MinPublicScore.HasValue && publicScore < MinPublicScore.Value)
+        {
+            errors ??= [];
+            errors.Add(EkipApplicationErrors.CriteriaScoreTooLow);
+        }
+
+        if (MinHonor.HasValue && honor < MinHonor.Value)
+        {
+            errors ??= [];
+            errors.Add(EkipApplicationErrors.CriteriaHonorTooLow);
+        }
+
+        if (PremiumOnly && !isPremium)
+        {
+            errors ??= [];
+            errors.Add(EkipApplicationErrors.CriteriaPremiumRequired);
+        }
+
+        if (errors is not null)
+        {
+            return errors.Count == 1 ? errors[0] : new ValidationError(errors);
+        }
+
+        return Result.Success();
     }
 
     public static EkipJoinCriteria CreateDefault() =>

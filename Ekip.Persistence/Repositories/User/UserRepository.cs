@@ -49,7 +49,11 @@ internal sealed class UserRepository(EkipDbContext dbContext) : IUserRepository
             .Select(u => (Guid?)u.Id)
             .FirstOrDefaultAsync(cancellationToken);
     }
-
+    public Task<UserProfile?> GetProfileByUserIdAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        return dbContext.Set<UserProfile>().AsNoTracking()
+            .FirstOrDefaultAsync(p => p.UserId == userId, cancellationToken);
+    }
     public void AddAccount(UserAccount account)
     {
         dbContext.Set<UserAccount>().Add(account);

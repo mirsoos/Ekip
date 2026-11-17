@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+option csharp_namespace = "Ekip.Api.Grpc.EkipApplication";
+
+package ekip.application.v1;
+
+service EkipApplicationGrpc {
+  rpc ApplyToEkip (ApplyToEkipGrpcRequest) returns (ApplyToEkipGrpcResponse);
+}
+
+message ApplyToEkipGrpcRequest {
+  string idempotency_key = 1;
+  string ekip_id = 2;
+  string applicant_id = 3;
+  int32 join_type = 4;
+  string intro_note = 5;
+  repeated string companion_user_ids = 6;
+}
+
+message ApplyToEkipGrpcResponse {
+  string application_id = 1;
+}

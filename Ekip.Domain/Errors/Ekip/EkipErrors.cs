@@ -191,4 +191,8 @@ public static class EkipErrors
     public static readonly Error CreationInProgress = Error.Conflict(
         "EKIP.CREATION_IN_PROGRESS",
         "Another ekip creation request is currently being processed for this idempotency key.");
+
+    public static readonly Error EkipNotFound = Error.NotFound(
+        "EKIP.NOT_FOUND",
+        "The specified ekip was not found.");
 }
