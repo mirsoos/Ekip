@@ -1816,6 +1816,10 @@ namespace Ekip.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Attachment")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("attachment");
+
                     b.Property<string>("ContentText")
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)")
@@ -1882,15 +1886,17 @@ namespace Ekip.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_chat_message");
 
-                    b.HasIndex("SenderId")
-                        .HasDatabaseName("ix_chat_message_sender_id");
-
                     b.HasIndex("ConversationId", "Id")
-                        .HasDatabaseName("ix_chat_message_conversation_id_id");
+                        .HasDatabaseName("ix_chat_message_conversation_id_id")
+                        .HasFilter("is_deleted = false");
 
                     b.HasIndex("ConversationId", "IsPinned")
                         .HasDatabaseName("ix_chat_message_conversation_id_is_pinned")
-                        .HasFilter("is_pinned = true");
+                        .HasFilter("is_pinned = true AND is_deleted = false");
+
+                    b.HasIndex("SenderId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_chat_message_sender_id_idempotency_key");
 
                     b.ToTable("chat_message", (string)null);
                 });
@@ -1942,6 +1948,10 @@ namespace Ekip.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("participant_two_id");
 
+                    b.Property<string>("Theme")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("theme");
+
                     b.Property<DateTime?>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at_utc");
@@ -1958,10 +1968,11 @@ namespace Ekip.Persistence.Migrations
                     b.HasIndex("EkipId")
                         .IsUnique()
                         .HasDatabaseName("ix_conversation_ekip_id")
-                        .HasFilter("ekip_id IS NOT NULL");
+                        .HasFilter("ekip_id IS NOT NULL AND is_deleted = false");
 
                     b.HasIndex("LastMessageAtUtc")
-                        .HasDatabaseName("ix_conversation_last_message_at_utc");
+                        .HasDatabaseName("ix_conversation_last_message_at_utc")
+                        .HasFilter("is_deleted = false");
 
                     b.HasIndex("ParticipantTwoId")
                         .HasDatabaseName("ix_conversation_participant_two_id");
@@ -1969,7 +1980,7 @@ namespace Ekip.Persistence.Migrations
                     b.HasIndex("ParticipantOneId", "ParticipantTwoId")
                         .IsUnique()
                         .HasDatabaseName("ix_conversation_participant_one_id_participant_two_id")
-                        .HasFilter("participant_one_id IS NOT NULL AND participant_two_id IS NOT NULL");
+                        .HasFilter("participant_one_id IS NOT NULL AND participant_two_id IS NOT NULL AND is_deleted = false");
 
                     b.ToTable("conversation", (string)null);
                 });
@@ -3536,41 +3547,6 @@ namespace Ekip.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_chat_message_user_account_sender_id");
-
-                    b.OwnsOne("Ekip.Domain.ValueObjects.Messaging.ChatAttachment", "Attachment", b1 =>
-                        {
-                            b1.Property<Guid>("ChatMessageId");
-
-                            b1.Property<Guid>("AssetId");
-
-                            b1.Property<int?>("DurationSeconds");
-
-                            b1.Property<string>("FileName")
-                                .IsRequired();
-
-                            b1.Property<long>("FileSizeBytes");
-
-                            b1.Property<int?>("Height");
-
-                            b1.Property<string>("MimeType")
-                                .IsRequired();
-
-                            b1.Property<int?>("Width");
-
-                            b1.HasKey("ChatMessageId");
-
-                            b1.ToTable("chat_message");
-
-                            b1
-                                .ToJson("attachment")
-                                .HasColumnType("jsonb");
-
-                            b1.WithOwner()
-                                .HasForeignKey("ChatMessageId")
-                                .HasConstraintName("fk_chat_message_chat_message_id");
-                        });
-
-                    b.Navigation("Attachment");
                 });
 
             modelBuilder.Entity("Ekip.Domain.Entities.Messaging.Conversation", b =>
@@ -3592,29 +3568,6 @@ namespace Ekip.Persistence.Migrations
                         .HasForeignKey("ParticipantTwoId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_conversation_user_account_participant_two_id");
-
-                    b.OwnsOne("Ekip.Domain.ValueObjects.Messaging.ChatTheme", "Theme", b1 =>
-                        {
-                            b1.Property<Guid>("ConversationId");
-
-                            b1.Property<Guid>("BackgroundAssetId");
-
-                            b1.Property<DateTime>("SetAtUtc");
-
-                            b1.HasKey("ConversationId");
-
-                            b1.ToTable("conversation");
-
-                            b1
-                                .ToJson("theme")
-                                .HasColumnType("jsonb");
-
-                            b1.WithOwner()
-                                .HasForeignKey("ConversationId")
-                                .HasConstraintName("fk_conversation_conversation_id");
-                        });
-
-                    b.Navigation("Theme");
                 });
 
             modelBuilder.Entity("Ekip.Domain.Entities.Messaging.ConversationParticipant", b =>

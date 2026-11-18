@@ -125,8 +125,8 @@ public static class EkipErrors
         "The ekip has already reached its maximum approved member capacity.");
 
     public static readonly Error MemberNotActive = Error.Conflict(
-    "EKIP.MEMBER_NOT_ACTIVE",
-    "The member is not in an active membership state.");
+        "EKIP.MEMBER_NOT_ACTIVE",
+        "The member is not in an active membership state.");
 
     public static readonly Error MemberAlreadyCheckedIn = Error.Conflict(
         "EKIP.MEMBER_ALREADY_CHECKED_IN",
@@ -142,7 +142,7 @@ public static class EkipErrors
 
     public static readonly Error CheckInTimeWindowInvalid = Error.Validation(
         "EKIP.CHECK_IN_TIME_WINDOW_INVALID",
-        "GPS check-in is only allowed between 2 hours before the event start and 6 hours after.");
+        "GPS check-in is only allowed during the active event time window.");
 
     public static readonly Error HostCannotLeave = Error.Conflict(
         "EKIP.HOST_CANNOT_LEAVE",
@@ -152,6 +152,10 @@ public static class EkipErrors
         "EKIP.HOST_CANNOT_BE_KICKED",
         "The host creator cannot be kicked from the ekip.");
 
+    public static readonly Error KickReasonRequired = Error.Validation(
+        "EKIP.KICK_REASON_REQUIRED",
+        "A reason must be provided when kicking a member from the ekip.");
+
     public static readonly Error CannotReportCheckedInMemberAsNoShow = Error.Conflict(
         "EKIP.CANNOT_REPORT_CHECKED_IN_MEMBER",
         "Cannot report a member as no-show who has already verified physical presence via GPS.");
@@ -160,9 +164,13 @@ public static class EkipErrors
         "EKIP.EVENT_NOT_STARTED_FOR_NO_SHOW",
         "No-show reports can only be submitted after the event start time.");
 
+    public static readonly Error InvalidRecurrenceFrequency = Error.Validation(
+        "EKIP.INVALID_RECURRENCE_FREQUENCY",
+        "The specified recurrence frequency is invalid.");
+
     public static readonly Error InvalidJoinDeadlineOffset = Error.Validation(
-    "EKIP.INVALID_JOIN_DEADLINE_OFFSET",
-    "Join deadline offset hours must be at least 1 hour and cannot exceed 168 hours (7 days).");
+        "EKIP.INVALID_JOIN_DEADLINE_OFFSET",
+        "Join deadline offset hours must be at least 1 hour and cannot exceed 168 hours (7 days).");
 
     public static readonly Error InvalidMaxOccurrences = Error.Validation(
         "EKIP.INVALID_MAX_OCCURRENCES",
@@ -178,11 +186,11 @@ public static class EkipErrors
 
     public static readonly Error InvalidEmbeddingVector = Error.Validation(
         "EKIP.INVALID_EMBEDDING_VECTOR",
-        "Content embedding vector must contain exactly 1536 dimensions.");
+        "Content embedding vector must contain exactly 1536 finite dimensions.");
 
     public static readonly Error MaxActiveEkipsLimitReached = Error.Conflict(
-    "EKIP.MAX_ACTIVE_LIMIT_REACHED",
-    "You have reached the maximum allowed active ekips limit for your subscription tier.");
+        "EKIP.MAX_ACTIVE_LIMIT_REACHED",
+        "You have reached the maximum allowed active ekips limit for your subscription tier.");
 
     public static readonly Error CityNotFound = Error.NotFound(
         "EKIP.CITY_NOT_FOUND",

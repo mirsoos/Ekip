@@ -119,11 +119,17 @@ public class EkipMember : BaseEntity, IAuditableEntity, IAggregateRoot
 
     public Result Kick(Guid kickedByUserId, string reason, DateTime utcNow)
     {
+        if (kickedByUserId == Guid.Empty)
+            throw new ArgumentException("KickedByUserId cannot be empty.", nameof(kickedByUserId));
+
         if (Role == EkipRole.Host)
             return EkipErrors.HostCannotBeKicked;
 
         if (MembershipStatus != EkipMembershipStatus.Active)
             return EkipErrors.MemberNotActive;
+
+        if (string.IsNullOrWhiteSpace(reason))
+            return EkipErrors.KickReasonRequired;
 
         MembershipStatus = EkipMembershipStatus.Kicked;
         UpdatedAtUtc = utcNow;

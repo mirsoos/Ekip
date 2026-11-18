@@ -1,0 +1,147 @@
+syntax = "proto3";
+
+option csharp_namespace = "Ekip.Api.Grpc.Messaging";
+
+package ekip.messaging.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service MessagingGrpc {
+  rpc StartDirectConversation (StartDirectConversationGrpcRequest) returns (StartDirectConversationGrpcResponse);
+  rpc SendMessage (SendMessageGrpcRequest) returns (SendMessageGrpcResponse);
+  rpc MarkAsRead (MarkAsReadGrpcRequest) returns (MessagingActionGrpcResponse);
+  rpc EditChatMessage (EditChatMessageGrpcRequest) returns (MessagingActionGrpcResponse);
+  rpc DeleteChatMessage (DeleteChatMessageGrpcRequest) returns (MessagingActionGrpcResponse);
+  rpc GetConversations (GetConversationsGrpcRequest) returns (GetConversationsGrpcResponse);
+  rpc GetConversationMessages (GetConversationMessagesGrpcRequest) returns (GetConversationMessagesGrpcResponse);
+}
+
+message StartDirectConversationGrpcRequest {
+  string requester_id = 1;
+  string target_user_id = 2;
+}
+
+message StartDirectConversationGrpcResponse {
+  string conversation_id = 1;
+}
+
+message ChatAttachmentGrpcInput {
+  string asset_id = 1;
+  string file_name = 2;
+  string mime_type = 3;
+  int64 file_size_bytes = 4;
+  optional int32 duration_seconds = 5;
+  optional int32 width = 6;
+  optional int32 height = 7;
+}
+
+message GeoLocationGrpcInput {
+  double latitude = 1;
+  double longitude = 2;
+}
+
+message SendMessageGrpcRequest {
+  string idempotency_key = 1;
+  string sender_id = 2;
+  string conversation_id = 3;
+  int32 type = 4;
+  optional string content_text = 5;
+  optional ChatAttachmentGrpcInput attachment = 6;
+  optional GeoLocationGrpcInput location = 7;
+  optional string referenced_entity_id = 8;
+  optional string reply_to_message_id = 9;
+}
+
+message SendMessageGrpcResponse {
+  string message_id = 1;
+}
+
+message MarkAsReadGrpcRequest {
+  string user_id = 1;
+  string conversation_id = 2;
+  string last_read_message_id = 3;
+}
+
+message EditChatMessageGrpcRequest {
+  string editor_user_id = 1;
+  string message_id = 2;
+  string new_content_text = 3;
+}
+
+message DeleteChatMessageGrpcRequest {
+  string actor_user_id = 1;
+  string message_id = 2;
+}
+
+message MessagingActionGrpcResponse {
+  bool success = 1;
+}
+
+message GetConversationsGrpcRequest {
+  string user_id = 1;
+  optional string cursor = 2;
+  optional int32 page_size = 3;
+}
+
+message ConversationListItemGrpcDto {
+  string id = 1;
+  int32 conversation_type = 2;
+  optional string ekip_id = 3;
+  string display_name = 4;
+  optional string avatar_asset_id = 5;
+  optional string last_message_preview = 6;
+  optional google.protobuf.Timestamp last_message_at_utc = 7;
+  google.protobuf.Timestamp last_activity_at_utc = 8;
+  int32 unread_count = 9;
+  bool is_muted = 10;
+}
+
+message GetConversationsGrpcResponse {
+  repeated ConversationListItemGrpcDto items = 1;
+  optional string next_cursor = 2;
+  bool has_more = 3;
+}
+
+message GetConversationMessagesGrpcRequest {
+  string conversation_id = 1;
+  string viewer_user_id = 2;
+  optional string cursor = 3;
+  optional int32 page_size = 4;
+}
+
+message ChatAttachmentGrpcDto {
+  string asset_id = 1;
+  string file_name = 2;
+  string mime_type = 3;
+  int64 file_size_bytes = 4;
+  optional int32 duration_seconds = 5;
+  optional int32 width = 6;
+  optional int32 height = 7;
+}
+
+message ChatMessageItemGrpcDto {
+  string id = 1;
+  string conversation_id = 2;
+  string sender_id = 3;
+  string sender_username = 4;
+  string sender_first_name = 5;
+  string sender_last_name = 6;
+  optional string sender_avatar_asset_id = 7;
+  optional string reply_to_message_id = 8;
+  int32 type = 9;
+  optional string content_text = 10;
+  optional ChatAttachmentGrpcDto attachment = 11;
+  optional double latitude = 12;
+  optional double longitude = 13;
+  optional string referenced_entity_id = 14;
+  bool is_edited = 15;
+  bool is_pinned = 16;
+  bool is_mine = 17;
+  google.protobuf.Timestamp created_at_utc = 18;
+}
+
+message GetConversationMessagesGrpcResponse {
+  repeated ChatMessageItemGrpcDto items = 1;
+  optional string next_cursor = 2;
+  bool has_more = 3;
+}

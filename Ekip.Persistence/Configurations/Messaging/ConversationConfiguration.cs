@@ -1,5 +1,7 @@
 ﻿using Ekip.Domain.Entities.Messaging;
 using Ekip.Domain.Entities.User;
+using Ekip.Domain.ValueObjects.Messaging;
+using Ekip.Persistence.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -20,15 +22,11 @@ public sealed class ConversationConfiguration : IEntityTypeConfiguration<Convers
             .IsRequired();
 
         builder.Property(x => x.LastMessagePreview)
-            .HasMaxLength(200);
+            .HasMaxLength(Conversation.MaxPreviewLength);
 
-        // JSONB Mapping for ChatTheme Value Object
-        builder.OwnsOne(x => x.Theme, nav =>
-        {
-            nav.ToJson();
-        });
+        builder.Property(x => x.Theme)
+            .HasJsonbConversion<ChatTheme>();
 
-        // Relationships
         builder.HasOne<Domain.Entities.Ekip.Ekip>()
             .WithOne()
             .HasForeignKey<Conversation>(x => x.EkipId)
@@ -44,18 +42,16 @@ public sealed class ConversationConfiguration : IEntityTypeConfiguration<Convers
             .HasForeignKey(x => x.ParticipantTwoId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        // 1. Unique EkipGroup conversation per Ekip
         builder.HasIndex(x => x.EkipId)
             .IsUnique()
-            .HasFilter("ekip_id IS NOT NULL");
+            .HasFilter("ekip_id IS NOT NULL AND is_deleted = false");
 
-        // 2. O(1) Unique Direct Chat Lookup between two users
         builder.HasIndex(x => new { x.ParticipantOneId, x.ParticipantTwoId })
             .IsUnique()
-            .HasFilter("participant_one_id IS NOT NULL AND participant_two_id IS NOT NULL");
+            .HasFilter("participant_one_id IS NOT NULL AND participant_two_id IS NOT NULL AND is_deleted = false");
 
-        // 3. Ordering chat list by latest message
-        builder.HasIndex(x => x.LastMessageAtUtc);
+        builder.HasIndex(x => x.LastMessageAtUtc)
+            .HasFilter("is_deleted = false");
 
         builder.HasQueryFilter(x => !x.IsDeleted);
     }

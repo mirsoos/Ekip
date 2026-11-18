@@ -1,9 +1,9 @@
-﻿using Ekip.Domain.Enums.Ekip;
+﻿using System.Text.Json.Serialization;
+using Ekip.Domain.Enums.Ekip;
 using Ekip.Domain.Enums.User;
 using Ekip.Domain.Errors.Ekip;
 using Ekip.Domain.Errors.EkipApplication;
 using Ekip.Domain.Results;
-using System.Text.Json.Serialization;
 
 namespace Ekip.Domain.ValueObjects.Ekip;
 
@@ -72,19 +72,11 @@ public sealed record EkipJoinCriteria
             errors.Add(EkipErrors.InvalidJoinTypes);
         }
 
-        if (minAge.HasValue && minAge.Value is < 18 or > 120)
-        {
-            errors ??= [];
-            errors.Add(EkipErrors.InvalidAgeRange);
-        }
+        var isMinAgeInvalid = minAge.HasValue && minAge.Value is < 18 or > 120;
+        var isMaxAgeInvalid = maxAge.HasValue && maxAge.Value is < 18 or > 120;
+        var isAgeOrderInvalid = minAge.HasValue && maxAge.HasValue && minAge.Value > maxAge.Value;
 
-        if (maxAge.HasValue && maxAge.Value is < 18 or > 120)
-        {
-            errors ??= [];
-            errors.Add(EkipErrors.InvalidAgeRange);
-        }
-
-        if (minAge.HasValue && maxAge.HasValue && minAge.Value > maxAge.Value)
+        if (isMinAgeInvalid || isMaxAgeInvalid || isAgeOrderInvalid)
         {
             errors ??= [];
             errors.Add(EkipErrors.InvalidAgeRange);

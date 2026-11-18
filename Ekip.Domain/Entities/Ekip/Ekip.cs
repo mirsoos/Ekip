@@ -159,6 +159,12 @@ public class Ekip : BaseEntity, IAggregateRoot, IAuditableEntity, ISoftDeletable
             errors.Add(EkipErrors.InvalidDescription);
         }
 
+        if (!Enum.IsDefined(category))
+        {
+            errors ??= [];
+            errors.Add(EkipErrors.InvalidCategory);
+        }
+
         var normalizedSubCategory = subCategory?.Trim() ?? string.Empty;
         if (normalizedSubCategory.Length is < 2 or > 50)
         {
@@ -186,7 +192,9 @@ public class Ekip : BaseEntity, IAggregateRoot, IAuditableEntity, ISoftDeletable
             errors.Add(EkipErrors.InvalidMinMembers);
         }
 
-        if (maxMembers.HasValue && maxMembers.Value < minMembers)
+        var companionList = hostCompanionUserIds?.Distinct().ToList() ?? [];
+
+        if (maxMembers.HasValue && (maxMembers.Value < minMembers || 1 + companionList.Count > maxMembers.Value))
         {
             errors ??= [];
             errors.Add(EkipErrors.InvalidMaxMembers);
@@ -216,25 +224,32 @@ public class Ekip : BaseEntity, IAggregateRoot, IAuditableEntity, ISoftDeletable
             errors.Add(EkipErrors.InvalidJoinDeadline);
         }
 
-        var companionList = hostCompanionUserIds?.Distinct().ToList() ?? [];
         if (companionList.Contains(creatorId))
         {
             errors ??= [];
             errors.Add(EkipErrors.HostCannotBeCompanion);
         }
 
-        var isValidCompanionsCount = hostComposition switch
-        {
-            EkipComposition.Solo => companionList.Count == 0,
-            EkipComposition.Couple => companionList.Count == 1,
-            EkipComposition.Group => companionList.Count >= 2,
-            _ => false
-        };
-
-        if (!isValidCompanionsCount)
+        if (!Enum.IsDefined(hostComposition))
         {
             errors ??= [];
-            errors.Add(EkipErrors.InvalidHostCompanionsCount);
+            errors.Add(EkipErrors.InvalidHostComposition);
+        }
+        else
+        {
+            var isValidCompanionsCount = hostComposition switch
+            {
+                EkipComposition.Solo => companionList.Count == 0,
+                EkipComposition.Couple => companionList.Count == 1,
+                EkipComposition.Group => companionList.Count >= 2,
+                _ => false
+            };
+
+            if (!isValidCompanionsCount)
+            {
+                errors ??= [];
+                errors.Add(EkipErrors.InvalidHostCompanionsCount);
+            }
         }
 
         var rawTags = tags?.Select(t => t.Trim().ToLowerInvariant()).Where(t => !string.IsNullOrWhiteSpace(t)).Distinct().ToList() ?? [];
@@ -342,16 +357,17 @@ public class Ekip : BaseEntity, IAggregateRoot, IAuditableEntity, ISoftDeletable
         {
             ApprovedMembersCount++;
 
-            // اگر تمام همراهان تایید کردند، اکیپ عمومی و منتشر می‌شود
             if (_hostCompanions.All(c => c.CompanionStatus == HostCompanionStatus.Accepted))
             {
-                LifecycleStatus = EkipLifecycleStatus.Published;
+                LifecycleStatus = MaxMembers.HasValue && ApprovedMembersCount >= MaxMembers.Value
+                    ? EkipLifecycleStatus.Full
+                    : EkipLifecycleStatus.Published;
+
                 AddDomainEvent(new EkipPublishedDomainEvent(Id, CityId, EventDateTimeUtc, utcNow));
             }
         }
         else
         {
-            // اگر یکی از همراهان میزبان رد کرد، کل اکیپ لغو می‌شود
             Cancel("Host companion declined the invitation.", utcNow);
         }
 
@@ -399,6 +415,8 @@ public class Ekip : BaseEntity, IAggregateRoot, IAuditableEntity, ISoftDeletable
 
     public Result IncrementApprovedMembers(int count = 1, DateTime? utcNow = null)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(count, 0);
+
         if (LifecycleStatus != EkipLifecycleStatus.Published)
             return EkipErrors.InvalidLifecycleTransition;
 
@@ -417,6 +435,11 @@ public class Ekip : BaseEntity, IAggregateRoot, IAuditableEntity, ISoftDeletable
 
     public Result DecrementApprovedMembers(int count = 1, DateTime? utcNow = null)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(count, 0);
+
+        if (LifecycleStatus is EkipLifecycleStatus.Canceled or EkipLifecycleStatus.Completed)
+            return EkipErrors.InvalidLifecycleTransition;
+
         if (ApprovedMembersCount <= 1)
             return Result.Success();
 

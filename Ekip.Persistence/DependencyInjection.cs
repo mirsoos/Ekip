@@ -1,23 +1,27 @@
 ﻿using Ekip.Application.Interfaces;
 using Ekip.Application.Interfaces.Queries.Ekip;
 using Ekip.Application.Interfaces.Queries.Gamification;
+using Ekip.Application.Interfaces.Queries.Messaging;
 using Ekip.Application.Interfaces.Queries.User;
 using Ekip.Application.Interfaces.Repositories.AI;
 using Ekip.Application.Interfaces.Repositories.Ekip;
 using Ekip.Application.Interfaces.Repositories.EkipApplication;
 using Ekip.Application.Interfaces.Repositories.Gamification;
+using Ekip.Application.Interfaces.Repositories.Messaging;
 using Ekip.Application.Interfaces.Repositories.Review;
 using Ekip.Application.Interfaces.Repositories.User;
 using Ekip.Persistence.Context;
 using Ekip.Persistence.Interceptors;
 using Ekip.Persistence.Queries.Ekip;
 using Ekip.Persistence.Queries.Gamification;
+using Ekip.Persistence.Queries.Messaging;
 using Ekip.Persistence.Queries.User;
 using Ekip.Persistence.Repositories;
 using Ekip.Persistence.Repositories.AI;
 using Ekip.Persistence.Repositories.Ekip;
 using Ekip.Persistence.Repositories.EkipApplication;
 using Ekip.Persistence.Repositories.Gamification;
+using Ekip.Persistence.Repositories.Messaging;
 using Ekip.Persistence.Repositories.Review;
 using Ekip.Persistence.Repositories.User;
 using Microsoft.EntityFrameworkCore;
@@ -79,6 +83,7 @@ public static class DependencyInjection
         services.AddScoped<IGamificationRepository, GamificationRepository>();
         services.AddScoped<IUserQueries, UserQueries>();
         services.AddScoped<IEkipQueries, EkipQueries>();
+        services.AddScoped<IMessagingQueries, MessagingQueries>();
         services.AddScoped<IGamificationQueries, GamificationQueries>();
         services.AddScoped<IEkipRepository, EkipRepository>();
         services.AddScoped<IEkipMemberRepository, EkipMemberRepository>();
@@ -87,6 +92,7 @@ public static class DependencyInjection
         services.AddScoped<IProfileReviewRepository, ProfileReviewRepository>();
         services.AddScoped<IRecurringEkipRepository, RecurringEkipRepository>();
         services.AddScoped<IEkipSemanticVectorRepository, EkipSemanticVectorRepository>();
+        services.AddScoped<IMessagingRepository, MessagingRepository>();
 
         return services;
     }

@@ -12,6 +12,25 @@ public static class RedisSchemaKey
     private const string AiDailyQuotaPrefix = "ekip:quota:ai_daily:";
 
 
+    public static string DirectConversationLock(Guid user1Id, Guid user2Id)
+    {
+        var first = user1Id.CompareTo(user2Id) < 0 ? user1Id : user2Id;
+        var second = user1Id.CompareTo(user2Id) < 0 ? user2Id : user1Id;
+        return $"{LockPrefix}conv_direct:{first:N}:{second:N}";
+    }
+
+    public static string GroupConversationLock(Guid ekipId)
+        => $"{LockPrefix}conv_group:{ekipId:N}";
+
+    public static string SendMessageIdempotency(Guid senderId, Guid idempotencyKey)
+        => $"{IdempotencyPrefix}send_msg:{senderId:N}:{idempotencyKey:N}";
+
+    public static string SendMessageLock(Guid senderId, Guid idempotencyKey)
+        => $"{LockPrefix}send_msg:{senderId:N}:{idempotencyKey:N}";
+
+    public static string MarkAsReadLock(Guid conversationId, Guid userId)
+        => $"{LockPrefix}mark_read:{conversationId:N}:{userId:N}";
+
     public static string SubmitReviewIdempotency(Guid authorId, Guid idempotencyKey)
         => $"{IdempotencyPrefix}submit_review:{authorId:N}:{idempotencyKey:N}";
 

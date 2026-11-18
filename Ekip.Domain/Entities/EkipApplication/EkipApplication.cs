@@ -66,7 +66,6 @@ public class EkipApplication : BaseEntity, ISoftDeletable, IAuditableEntity, IAg
         if (companionList.Contains(applicantId))
             return EkipApplicationErrors.ApplicantCannotBeCompanion;
 
-        // اعتبارسنجی تعداد همراهان با Pattern Matching صریح
         var isCompanionsValid = joinType switch
         {
             EkipComposition.Solo => companionList.Count == 0,
@@ -191,10 +190,14 @@ public class EkipApplication : BaseEntity, ISoftDeletable, IAuditableEntity, IAg
         if (ApplicationStatus is not (EkipApplicationStatus.PendingHostApproval or EkipApplicationStatus.Waitlisted))
             return EkipApplicationErrors.InvalidStatusTransition;
 
+        var normalizedReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        if (normalizedReason is { Length: > 500 })
+            return EkipApplicationErrors.InvalidRejectionReason;
+
         ApplicationStatus = EkipApplicationStatus.Rejected;
         UpdatedAtUtc = utcNow;
 
-        AddDomainEvent(new ApplicationRejectedDomainEvent(Id, EkipId, ApplicantId, reason?.Trim(), utcNow));
+        AddDomainEvent(new ApplicationRejectedDomainEvent(Id, EkipId, ApplicantId, normalizedReason, utcNow));
         return Result.Success();
     }
 

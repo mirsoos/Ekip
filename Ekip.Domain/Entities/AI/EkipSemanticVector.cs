@@ -41,23 +41,23 @@ public class EkipSemanticVector : Entity, IAggregateRoot, IAuditableEntity
         if (ekipId == Guid.Empty) throw new ArgumentException("EkipId cannot be empty.", nameof(ekipId));
         if (cityId == Guid.Empty) throw new ArgumentException("CityId cannot be empty.", nameof(cityId));
 
-        if (contentVector is null || contentVector.Length != VectorDimensions)
+        if (!IsValidVector(contentVector))
             return EkipErrors.InvalidEmbeddingVector;
 
         return new EkipSemanticVector(
             ekipId,
             cityId,
-            contentVector,
+            (float[])contentVector.Clone(),
             isAvailable,
             utcNow);
     }
 
     public Result UpdateVector(float[] newVector, DateTime utcNow)
     {
-        if (newVector is null || newVector.Length != VectorDimensions)
+        if (!IsValidVector(newVector))
             return EkipErrors.InvalidEmbeddingVector;
 
-        ContentVector = newVector;
+        ContentVector = (float[])newVector.Clone();
         UpdatedAtUtc = utcNow;
         return Result.Success();
     }
@@ -77,5 +77,19 @@ public class EkipSemanticVector : Entity, IAggregateRoot, IAuditableEntity
 
         CityId = newCityId;
         UpdatedAtUtc = utcNow;
+    }
+
+    private static bool IsValidVector(float[]? vector)
+    {
+        if (vector is null || vector.Length != VectorDimensions)
+            return false;
+
+        for (var i = 0; i < vector.Length; i++)
+        {
+            if (!float.IsFinite(vector[i]))
+                return false;
+        }
+
+        return true;
     }
 }

@@ -38,7 +38,7 @@ public class RecurringEkip : BaseEntity, IAggregateRoot, IAuditableEntity, ISoft
         SourceEkipId = sourceEkipId;
         Frequency = frequency;
         JoinDeadlineOffsetHours = joinDeadlineOffsetHours;
-        OccurrencesCount = 1; // اولین اکیپ، همان اکیپ مادر است
+        OccurrencesCount = 1;
         MaxOccurrences = maxOccurrences;
         LastEventDateTimeUtc = initialEventDateTimeUtc;
         EndsAtUtc = endsAtUtc;
@@ -60,7 +60,7 @@ public class RecurringEkip : BaseEntity, IAggregateRoot, IAuditableEntity, ISoft
         if (sourceEkipId == Guid.Empty) throw new ArgumentException("SourceEkipId cannot be empty.", nameof(sourceEkipId));
 
         if (!Enum.IsDefined(frequency))
-            return EkipErrors.InvalidLifecycleTransition;
+            return EkipErrors.InvalidRecurrenceFrequency;
 
         if (joinDeadlineOffsetHours is < 1 or > 168)
             return EkipErrors.InvalidJoinDeadlineOffset;
@@ -121,18 +121,17 @@ public class RecurringEkip : BaseEntity, IAggregateRoot, IAuditableEntity, ISoft
         LastEventDateTimeUtc = nextEventDateTime;
         UpdatedAtUtc = utcNow;
 
-        // اگر به سقف رسید، همین لحظه غیرفعال می‌شود
-        if (MaxOccurrences.HasValue && OccurrencesCount >= MaxOccurrences.Value)
-        {
-            IsActive = false;
-        }
-
         AddDomainEvent(new RecurringEkipOccurrenceSpawnedDomainEvent(
             Id,
             SourceEkipId,
             OccurrencesCount,
             nextEventDateTime,
             utcNow));
+
+        if (MaxOccurrences.HasValue && OccurrencesCount >= MaxOccurrences.Value)
+        {
+            Deactivate(utcNow);
+        }
 
         return nextEventDateTime;
     }
