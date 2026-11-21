@@ -59,6 +59,10 @@ app.MapGrpcService<EkipApplicationGrpcService>();
 app.MapGrpcService<UserRelationGrpcService>();
 app.MapGrpcService<ProfileReviewGrpcService>();
 app.MapGrpcService<MessagingGrpcService>();
+app.MapGrpcService<NotificationGrpcService>();
+app.MapGrpcService<PromoCodeGrpcService>();
+app.MapGrpcService<ModerationGrpcService>();
+app.MapGrpcService<SupportGrpcService>();
 app.MapControllers();
 
 app.Run();

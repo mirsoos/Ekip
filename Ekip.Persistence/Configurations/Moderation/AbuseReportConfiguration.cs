@@ -47,7 +47,7 @@ public sealed class AbuseReportConfiguration : IEntityTypeConfiguration<AbuseRep
             .HasForeignKey(x => x.ResolvedByAdminId)
             .OnDelete(DeleteBehavior.SetNull);
 
-        builder.HasIndex(x => x.IdempotencyKey).IsUnique();
+        builder.HasIndex(x => new { x.ReporterId, x.IdempotencyKey }).IsUnique();
         builder.HasIndex(x => new { x.Status, x.CreatedAtUtc });
         builder.HasIndex(x => new { x.TargetType, x.TargetId });
     }

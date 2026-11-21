@@ -2116,15 +2116,12 @@ namespace Ekip.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_abuse_report");
 
-                    b.HasIndex("IdempotencyKey")
-                        .IsUnique()
-                        .HasDatabaseName("ix_abuse_report_idempotency_key");
-
-                    b.HasIndex("ReporterId")
-                        .HasDatabaseName("ix_abuse_report_reporter_id");
-
                     b.HasIndex("ResolvedByAdminId")
                         .HasDatabaseName("ix_abuse_report_resolved_by_admin_id");
+
+                    b.HasIndex("ReporterId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_abuse_report_reporter_id_idempotency_key");
 
                     b.HasIndex("Status", "CreatedAtUtc")
                         .HasDatabaseName("ix_abuse_report_status_created_at_utc");

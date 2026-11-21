@@ -1,0 +1,113 @@
+syntax = "proto3";
+
+option csharp_namespace = "Ekip.Api.Grpc.Support";
+
+package ekip.support.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service SupportGrpc {
+  rpc CreateTicket (CreateTicketGrpcRequest) returns (CreateTicketGrpcResponse);
+  rpc ReplyToTicketByUser (ReplyToTicketByUserGrpcRequest) returns (ReplyToTicketGrpcResponse);
+  rpc ReplyToTicketByAdmin (ReplyToTicketByAdminGrpcRequest) returns (ReplyToTicketGrpcResponse);
+  rpc CloseTicket (CloseTicketGrpcRequest) returns (SupportActionGrpcResponse);
+  rpc GetUserTickets (GetUserTicketsGrpcRequest) returns (GetUserTicketsGrpcResponse);
+  rpc GetTicketDetails (GetTicketDetailsGrpcRequest) returns (GetTicketDetailsGrpcResponse);
+}
+
+message CreateTicketGrpcRequest {
+  string idempotency_key = 1;
+  string user_id = 2;
+  string subject = 3;
+  int32 category = 4;
+  int32 priority = 5;
+  string initial_message_text = 6;
+  repeated string attachment_asset_ids = 7;
+}
+
+message CreateTicketGrpcResponse {
+  string ticket_id = 1;
+}
+
+message ReplyToTicketByUserGrpcRequest {
+  string ticket_id = 1;
+  string user_id = 2;
+  string message_text = 3;
+  repeated string attachment_asset_ids = 4;
+}
+
+message ReplyToTicketByAdminGrpcRequest {
+  string ticket_id = 1;
+  string admin_id = 2;
+  string message_text = 3;
+  repeated string attachment_asset_ids = 4;
+}
+
+message ReplyToTicketGrpcResponse {
+  string message_id = 1;
+}
+
+message CloseTicketGrpcRequest {
+  string ticket_id = 1;
+  string actor_id = 2;
+  bool is_admin = 3;
+}
+
+message SupportActionGrpcResponse {
+  bool success = 1;
+}
+
+message GetUserTicketsGrpcRequest {
+  string user_id = 1;
+  optional string cursor = 2;
+  optional int32 page_size = 3;
+}
+
+message TicketSummaryGrpcDto {
+  string id = 1;
+  string user_id = 2;
+  string subject = 3;
+  int32 category = 4;
+  int32 priority = 5;
+  int32 status = 6;
+  optional string assigned_admin_id = 7;
+  google.protobuf.Timestamp created_at_utc = 8;
+  optional google.protobuf.Timestamp updated_at_utc = 9;
+  optional google.protobuf.Timestamp closed_at_utc = 10;
+}
+
+message GetUserTicketsGrpcResponse {
+  repeated TicketSummaryGrpcDto items = 1;
+  optional string next_cursor = 2;
+  bool has_more = 3;
+}
+
+message GetTicketDetailsGrpcRequest {
+  string ticket_id = 1;
+  string viewer_id = 2;
+  bool is_admin_viewer = 3;
+}
+
+message TicketMessageGrpcDto {
+  string id = 1;
+  string ticket_id = 2;
+  string sender_id = 3;
+  bool is_from_admin = 4;
+  string message_text = 5;
+  repeated string attachment_asset_ids = 6;
+  google.protobuf.Timestamp created_at_utc = 7;
+}
+
+message GetTicketDetailsGrpcResponse {
+  string id = 1;
+  string user_id = 2;
+  string subject = 3;
+  int32 category = 4;
+  int32 priority = 5;
+  int32 status = 6;
+  optional string assigned_admin_id = 7;
+  google.protobuf.Timestamp created_at_utc = 8;
+  optional google.protobuf.Timestamp updated_at_utc = 9;
+  optional google.protobuf.Timestamp closed_at_utc = 10;
+  repeated TicketMessageGrpcDto messages = 11;
+}

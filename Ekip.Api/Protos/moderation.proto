@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+option csharp_namespace = "Ekip.Api.Grpc.Moderation";
+
+package ekip.moderation.v1;
+
+service ModerationGrpc {
+  rpc SubmitAbuseReport (SubmitAbuseReportGrpcRequest) returns (SubmitAbuseReportGrpcResponse);
+  rpc ResolveAbuseReport (ResolveAbuseReportGrpcRequest) returns (ModerationActionGrpcResponse);
+}
+
+message SubmitAbuseReportGrpcRequest {
+  string idempotency_key = 1;
+  string reporter_id = 2;
+  string target_id = 3;
+  int32 target_type = 4;
+  int32 reason = 5;
+  optional string description = 6;
+  repeated string evidence_media_asset_ids = 7;
+}
+
+message SubmitAbuseReportGrpcResponse {
+  string report_id = 1;
+}
+
+message ResolveAbuseReportGrpcRequest {
+  string report_id = 1;
+  string admin_id = 2;
+  bool penalize_target = 3;
+  string admin_note = 4;
+}
+
+message ModerationActionGrpcResponse {
+  bool success = 1;
+}

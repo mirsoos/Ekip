@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+option csharp_namespace = "Ekip.Api.Grpc.Discount";
+
+package ekip.discount.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service PromoCodeGrpc {
+  rpc CreatePromoCode (CreatePromoCodeGrpcRequest) returns (CreatePromoCodeGrpcResponse);
+  rpc ConsumePromoCode (ConsumePromoCodeGrpcRequest) returns (ConsumePromoCodeGrpcResponse);
+  rpc ValidatePromoCode (ValidatePromoCodeGrpcRequest) returns (ValidatePromoCodeGrpcResponse);
+}
+
+message CreatePromoCodeGrpcRequest {
+  string code = 1;
+  int32 discount_percent = 2;
+  int32 max_uses = 3;
+  string expires_at_utc = 4;
+  optional double max_discount_amount = 5;
+  optional string target_user_id = 6;
+}
+
+message CreatePromoCodeGrpcResponse {
+  string promo_code_id = 1;
+}
+
+message ConsumePromoCodeGrpcRequest {
+  string user_id = 1;
+  string code = 2;
+  double original_price = 3;
+}
+
+message ConsumePromoCodeGrpcResponse {
+  string promo_code_id = 1;
+  string code = 2;
+  int32 discount_percent = 3;
+  double original_price = 4;
+  double discount_amount = 5;
+  double final_payable_price = 6;
+}
+
+message ValidatePromoCodeGrpcRequest {
+  string user_id = 1;
+  string code = 2;
+  double original_price = 3;
+}
+
+message ValidatePromoCodeGrpcResponse {
+  string promo_code_id = 1;
+  string code = 2;
+  int32 discount_percent = 3;
+  optional double max_discount_amount = 4;
+  double original_price = 5;
+  double discount_amount = 6;
+  double final_payable_price = 7;
+  google.protobuf.Timestamp expires_at_utc = 8;
+}

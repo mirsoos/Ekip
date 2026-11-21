@@ -1,5 +1,4 @@
-﻿using Ekip.Api.gRPC;
-using Ekip.Api.Grpc.Messaging;
+﻿using Ekip.Api.Grpc.Messaging;
 using Ekip.Application.DTOs.Messaging;
 using Ekip.Application.Features.Messaging.Commands.DeleteChatMessage;
 using Ekip.Application.Features.Messaging.Commands.EditChatMessage;

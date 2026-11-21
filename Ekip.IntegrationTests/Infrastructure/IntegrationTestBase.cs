@@ -1,4 +1,5 @@
 ﻿using Ekip.Api.Grpc.User;
+using Ekip.Domain.Entities.Admin;
 using Ekip.Domain.Entities.Location;
 using Ekip.Domain.Enums.User;
 using Ekip.Domain.ValueObjects.Ekip;
@@ -84,6 +85,38 @@ public abstract class IntegrationTestBase(IntegrationTestWebAppFactory factory)
         Assert.True(
             matched,
             $"Expected error code '{expectedErrorCode}' was not found. actual x-error-code: '{actualCode}', x-errors-json: '{errorsJson}'");
+    }
+
+    protected async Task<Guid> GetOrCreateTestAdminIdAsync()
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+
+        var existingAdminId = await db.Set<AdminAccount>()
+            .Where(a => a.IsActive)
+            .Select(a => (Guid?)a.Id)
+            .FirstOrDefaultAsync();
+
+        if (existingAdminId.HasValue)
+            return existingAdminId.Value;
+
+        var adminId = Guid.CreateVersion7();
+        var nowUtc = DateTime.UtcNow;
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO admin_account (
+                id, user_name, email, first_name, last_name, password_hash,
+                role, is_two_factor_activated, failed_login_attempts,
+                is_active, created_at_utc, is_deleted, allowed_ips, permissions
+            )
+            VALUES (
+                {adminId}, {"super_admin_test"}, {"admin@ekip.app"}, {"Super"}, {"Admin"}, {"hashed_secret_placeholder"},
+                {1}, {false}, {0},
+                {true}, {nowUtc}, {false}, ARRAY[]::varchar(64)[], ARRAY[]::varchar(100)[]
+            );
+            """);
+
+        return adminId;
     }
 
     protected static async Task<bool> WaitUntilAsync(Func<Task<bool>> condition, TimeSpan timeout)

@@ -1,0 +1,237 @@
+﻿using Ekip.Api.Grpc.Discount;
+using Ekip.Api.Grpc.Moderation;
+using Ekip.Api.Grpc.Notification;
+using Ekip.Api.Grpc.Support;
+using Ekip.Api.Grpc.User;
+using Ekip.Domain.Enums.Moderation;
+using Ekip.Domain.Enums.Notification;
+using Ekip.Domain.Enums.Support;
+using Ekip.Domain.Errors.Ekip;
+using Ekip.Domain.Errors.Notification;
+using Ekip.IntegrationTests.Infrastructure;
+using Grpc.Core;
+using Xunit;
+
+namespace Ekip.IntegrationTests.Features.Notification;
+
+[Collection("IntegrationTests")]
+public sealed class NotificationTests(IntegrationTestWebAppFactory factory)
+    : IntegrationTestBase(factory)
+{
+    [Fact]
+    public async Task NotificationCenter_MultiDomainEvents_KeysetPagination_PartialIndex_Idor_And_BulkRead_ShouldWorkEndToEnd()
+    {
+        using var channel = CreateGrpcChannel();
+        var userClient = new UserGrpc.UserGrpcClient(channel);
+        var promoClient = new PromoCodeGrpc.PromoCodeGrpcClient(channel);
+        var moderationClient = new ModerationGrpc.ModerationGrpcClient(channel);
+        var supportClient = new SupportGrpc.SupportGrpcClient(channel);
+        var notifClient = new NotificationGrpc.NotificationGrpcClient(channel);
+
+        var user = await RegisterTestUserAsync(userClient, "notif_owner");
+        var otherUser = await RegisterTestUserAsync(userClient, "notif_other");
+        var adminId = await GetOrCreateTestAdminIdAsync();
+
+        // Trigger 3 distinct real event-driven notifications for the same user:
+        // Event 1: Exclusive PromoCode gift
+        await promoClient.CreatePromoCodeAsync(new CreatePromoCodeGrpcRequest
+        {
+            Code = $"GIFT_{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
+            DiscountPercent = 20,
+            MaxUses = 1,
+            ExpiresAtUtc = DateTime.UtcNow.AddDays(5).ToString("O"),
+            TargetUserId = user.ToString("D")
+        });
+
+        // Event 2: AbuseReport resolved by Admin
+        var reportRes = await moderationClient.SubmitAbuseReportAsync(new SubmitAbuseReportGrpcRequest
+        {
+            IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+            ReporterId = user.ToString("D"),
+            TargetId = otherUser.ToString("D"),
+            TargetType = (int)ReportTargetType.UserProfile,
+            Reason = (int)ReportReasonCategory.Spam
+        });
+        await moderationClient.ResolveAbuseReportAsync(new ResolveAbuseReportGrpcRequest
+        {
+            ReportId = reportRes.ReportId,
+            AdminId = adminId.ToString("D"),
+            PenalizeTarget = false,
+            AdminNote = "Reviewed and dismissed after audit."
+        });
+
+        // Event 3: Support Ticket answered by Admin
+        var ticketRes = await supportClient.CreateTicketAsync(new CreateTicketGrpcRequest
+        {
+            IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+            UserId = user.ToString("D"),
+            Subject = "Notification verification ticket",
+            Category = (int)TicketCategory.Other,
+            Priority = (int)TicketPriority.Low,
+            InitialMessageText = "Checking end-to-end notification pipeline."
+        });
+        await supportClient.ReplyToTicketByAdminAsync(new ReplyToTicketByAdminGrpcRequest
+        {
+            TicketId = ticketRes.TicketId,
+            AdminId = adminId.ToString("D"),
+            MessageText = "All systems operational."
+        });
+
+        // Wait until all 3 notifications arrive via MassTransit Outbox/Consumers
+        var allArrived = await WaitUntilAsync(async () =>
+        {
+            var countRes = await notifClient.GetUnreadNotificationsCountAsync(new GetUnreadNotificationsCountGrpcRequest
+            {
+                UserId = user.ToString("D")
+            });
+            return countRes.UnreadCount == 3;
+        }, TimeSpan.FromSeconds(15));
+
+        Assert.True(allArrived, "Expected 3 unread event-driven notifications to be persisted.");
+
+        // 1. Keyset Pagination on full feed (PageSize = 2 => 2 items + 1 item, strictly UUIDv7 DESC)
+        var page1 = await notifClient.GetUserNotificationsAsync(new GetUserNotificationsGrpcRequest
+        {
+            UserId = user.ToString("D"),
+            UnreadOnly = false,
+            PageSize = 2
+        });
+        Assert.True(page1.HasMore);
+        Assert.Equal(2, page1.Items.Count);
+
+        var page2 = await notifClient.GetUserNotificationsAsync(new GetUserNotificationsGrpcRequest
+        {
+            UserId = user.ToString("D"),
+            UnreadOnly = false,
+            Cursor = page1.NextCursor,
+            PageSize = 2
+        });
+        Assert.False(page2.HasMore);
+        Assert.Single(page2.Items);
+
+        var allItems = page1.Items.Concat(page2.Items).ToList();
+        Assert.Contains(allItems, n => n.Type == (int)NotificationType.PromoCodeGiftReceived);
+        Assert.Contains(allItems, n => n.Type == (int)NotificationType.AbuseReportStatusUpdated);
+        Assert.Contains(allItems, n => n.Type == (int)NotificationType.SupportTicketReplied);
+
+        var newestNotificationId = page1.Items[0].Id;
+
+        // 2. IDOR Protection: otherUser cannot mark user's notification as read
+        var idorEx = await Assert.ThrowsAsync<RpcException>(() =>
+            notifClient.MarkNotificationAsReadAsync(new MarkNotificationAsReadGrpcRequest
+            {
+                UserId = otherUser.ToString("D"),
+                NotificationId = newestNotificationId
+            }).ResponseAsync);
+        AssertRpcError(idorEx, StatusCode.PermissionDenied, NotificationErrors.UnauthorizedAccess.Code);
+
+        // 3. Single MarkNotificationAsRead + Idempotency (preserves first ReadAtUtc)
+        await notifClient.MarkNotificationAsReadAsync(new MarkNotificationAsReadGrpcRequest
+        {
+            UserId = user.ToString("D"),
+            NotificationId = newestNotificationId
+        });
+
+        var afterFirstRead = await notifClient.GetUserNotificationsAsync(new GetUserNotificationsGrpcRequest
+        {
+            UserId = user.ToString("D"),
+            UnreadOnly = false,
+            PageSize = 1
+        });
+        var firstReadTimestamp = Assert.Single(afterFirstRead.Items).ReadAtUtc;
+        Assert.NotNull(firstReadTimestamp);
+
+        await Task.Delay(50);
+
+        await notifClient.MarkNotificationAsReadAsync(new MarkNotificationAsReadGrpcRequest
+        {
+            UserId = user.ToString("D"),
+            NotificationId = newestNotificationId
+        });
+
+        var afterSecondRead = await notifClient.GetUserNotificationsAsync(new GetUserNotificationsGrpcRequest
+        {
+            UserId = user.ToString("D"),
+            UnreadOnly = false,
+            PageSize = 1
+        });
+        Assert.Equal(firstReadTimestamp, Assert.Single(afterSecondRead.Items).ReadAtUtc);
+
+        // 4. UnreadOnly = true (uses Partial Index ix_notification_recipient_id_id_unread) with PageSize = 1
+        var unreadCountMid = await notifClient.GetUnreadNotificationsCountAsync(new GetUnreadNotificationsCountGrpcRequest
+        {
+            UserId = user.ToString("D")
+        });
+        Assert.Equal(2, unreadCountMid.UnreadCount);
+
+        var unreadPage1 = await notifClient.GetUserNotificationsAsync(new GetUserNotificationsGrpcRequest
+        {
+            UserId = user.ToString("D"),
+            UnreadOnly = true,
+            PageSize = 1
+        });
+        Assert.True(unreadPage1.HasMore);
+        Assert.False(Assert.Single(unreadPage1.Items).IsRead);
+        Assert.NotEqual(newestNotificationId, unreadPage1.Items[0].Id);
+
+        var unreadPage2 = await notifClient.GetUserNotificationsAsync(new GetUserNotificationsGrpcRequest
+        {
+            UserId = user.ToString("D"),
+            UnreadOnly = true,
+            Cursor = unreadPage1.NextCursor,
+            PageSize = 1
+        });
+        Assert.False(unreadPage2.HasMore);
+        Assert.False(Assert.Single(unreadPage2.Items).IsRead);
+
+        // 5. Concurrent Bulk MarkAllNotificationsAsRead (Set-Based ExecuteUpdateAsync -> Zero xmin crashes)
+        var bulkTasks = Enumerable.Range(0, 5).Select(_ =>
+            notifClient.MarkAllNotificationsAsReadAsync(new MarkAllNotificationsAsReadGrpcRequest
+            {
+                UserId = user.ToString("D")
+            }).ResponseAsync);
+
+        var bulkResults = await Task.WhenAll(bulkTasks);
+
+        // Across all 5 concurrent bulk calls, the sum of MarkedCount must be strictly 2 (no double counting!)
+        Assert.Equal(2, bulkResults.Sum(r => r.MarkedCount));
+
+        var unreadCountAfterBulk = await notifClient.GetUnreadNotificationsCountAsync(new GetUnreadNotificationsCountGrpcRequest
+        {
+            UserId = user.ToString("D")
+        });
+        Assert.Equal(0, unreadCountAfterBulk.UnreadCount);
+
+        var unreadFeedEmpty = await notifClient.GetUserNotificationsAsync(new GetUserNotificationsGrpcRequest
+        {
+            UserId = user.ToString("D"),
+            UnreadOnly = true
+        });
+        Assert.Empty(unreadFeedEmpty.Items);
+
+        // 6. Validation & NotFound guards
+        var badCursorEx = await Assert.ThrowsAsync<RpcException>(() =>
+            notifClient.GetUserNotificationsAsync(new GetUserNotificationsGrpcRequest
+            {
+                UserId = user.ToString("D"),
+                Cursor = "tampered-cursor"
+            }).ResponseAsync);
+        AssertRpcError(badCursorEx, StatusCode.InvalidArgument, EkipErrors.InvalidCursor.Code);
+
+        var emptyNotifIdEx = await Assert.ThrowsAsync<RpcException>(() =>
+            notifClient.MarkNotificationAsReadAsync(new MarkNotificationAsReadGrpcRequest
+            {
+                UserId = user.ToString("D"),
+                NotificationId = Guid.Empty.ToString("D")
+            }).ResponseAsync);
+        AssertRpcError(emptyNotifIdEx, StatusCode.InvalidArgument, NotificationErrors.InvalidNotificationId.Code);
+
+        var notFoundEx = await Assert.ThrowsAsync<RpcException>(() =>
+            notifClient.MarkNotificationAsReadAsync(new MarkNotificationAsReadGrpcRequest
+            {
+                UserId = user.ToString("D"),
+                NotificationId = Guid.CreateVersion7().ToString("D")
+            }).ResponseAsync);
+        AssertRpcError(notFoundEx, StatusCode.NotFound, NotificationErrors.NotificationNotFound.Code);
+    }
+}
