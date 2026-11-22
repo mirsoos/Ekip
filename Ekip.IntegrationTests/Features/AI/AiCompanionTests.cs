@@ -134,13 +134,21 @@ public sealed class AiCompanionTests(IntegrationTestWebAppFactory factory)
         {
             using var scope = Factory.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+
+            var vector = await db.Set<UserIdentityVector>()
+                .AsNoTracking()
+                .FirstOrDefaultAsync(v => v.UserId == owner);
+
             var conversation = await db.Set<AIConversation>()
                 .AsNoTracking()
                 .FirstOrDefaultAsync(c => c.Id == Guid.Parse(conversationId));
 
-            return conversation is { IsMemoryExtracted: true };
+            return vector != null &&
+                   !string.IsNullOrWhiteSpace(vector.AiPersonaSummary) &&
+                   conversation?.LastMemoryExtractedAtUtc != null;
         }, TimeSpan.FromSeconds(10));
-        Assert.True(memoryExtracted, "AiMemoryExtractionConsumer did not extract memory upon reaching threshold.");
+
+        Assert.True(memoryExtracted, "AiMemoryExtractionConsumer did not create/update UserIdentityVector with persona summary.");
 
         // 8. Keyset Pagination & Messages Inspection
         var messagesResponse = await aiClient.GetAiConversationMessagesAsync(new GetAiConversationMessagesGrpcRequest

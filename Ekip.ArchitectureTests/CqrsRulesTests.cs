@@ -109,6 +109,43 @@ public sealed class CqrsRulesTests : ArchitectureTestBase
     }
 
     [Fact]
+    public void Commands_And_Queries_Must_Be_Sealed_Records()
+    {
+        ArchRuleDefinition.Classes()
+            .That().Are(ApplicationLayer)
+            .And().ImplementInterface(typeof(IBaseCommand))
+            .Or().ImplementInterface(typeof(IBaseQuery))
+            .Should().BeSealed()
+            .Check(EkipArchitecture);
+    }
+
+    [Fact]
+    public void Handlers_Must_Be_Internal()
+    {
+        ArchRuleDefinition.Classes()
+            .That().Are(ApplicationLayer)
+            .And().ImplementInterface(typeof(IRequestHandler<,>))
+            .Should().NotBePublic()
+            .Check(EkipArchitecture);
+    }
+
+    [Fact]
+    public void Application_Should_Not_Use_DateTime_Directly_Must_Use_TimeProvider()
+    {
+        var forbiddenDateTimeMembers = ArchRuleDefinition.MethodMembers()
+            .That().AreDeclaredIn(typeof(DateTime))
+            .And().HaveName("get_Now")
+            .Or().AreDeclaredIn(typeof(DateTime))
+            .And().HaveName("get_UtcNow");
+
+        ArchRuleDefinition.Classes()
+            .That().Are(ApplicationLayer)
+            .And().DoNotHaveNameMatching(".*Behavior.*")
+            .Should().NotCallAny(forbiddenDateTimeMembers)
+            .Check(EkipArchitecture);
+    }
+
+    [Fact]
     public void Only_Registration_Command_Handlers_Should_Call_AddAccount()
     {
         var addAccountMethod = ArchRuleDefinition.MethodMembers()

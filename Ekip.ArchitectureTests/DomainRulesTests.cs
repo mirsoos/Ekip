@@ -54,4 +54,92 @@ public sealed partial class DomainRulesTests : ArchitectureTestBase
         Assert.Empty(invalidCodes);
         Assert.Empty(duplicateCodes);
     }
+
+    [Fact]
+    public void ValueObjects_Must_Be_Sealed()
+    {
+        var valueObjectTypes = ArchRuleDefinition.Types()
+            .That().ResideInNamespaceMatching("^Ekip\\.Domain\\.ValueObjects(\\..+)?$")
+            .As("ValueObjects");
+
+        ArchRuleDefinition.Classes()
+            .That().Are(valueObjectTypes)
+            .Should().BeSealed()
+            .WithoutRequiringPositiveResults()
+            .Check(EkipArchitecture);
+    }
+
+    [Fact]
+    public void Domain_Events_Must_Be_Sealed_And_Implement_IDomainEvent()
+    {
+        var domainEventTypes = ArchRuleDefinition.Types()
+            .That().ResideInNamespaceMatching("^Ekip\\.Domain\\.Events(\\..+)?$")
+            .As("DomainEvents");
+
+        ArchRuleDefinition.Classes()
+            .That().Are(domainEventTypes)
+            .Should().ImplementInterface(typeof(IDomainEvent))
+            .AndShould().BeSealed()
+            .WithoutRequiringPositiveResults()
+            .Check(EkipArchitecture);
+    }
+
+    [Fact]
+    public void Entity_Properties_Must_Not_Have_Public_Setters()
+    {
+        var entityTypes = DomainAssembly.GetTypes()
+            .Where(t => t.IsClass && !t.IsAbstract && typeof(Entity).IsAssignableFrom(t));
+
+        var violatingProperties = new List<string>();
+
+        foreach (var entityType in entityTypes)
+        {
+            var publicProperties = entityType.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+            foreach (var prop in publicProperties)
+            {
+                var setter = prop.GetSetMethod(nonPublic: false);
+                if (setter != null)
+                {
+                    violatingProperties.Add($"{entityType.Name}.{prop.Name}");
+                }
+            }
+        }
+
+        Assert.Empty(violatingProperties);
+    }
+
+    [Fact]
+    public void Entity_Collections_Must_Be_ReadOnly()
+    {
+        var entityTypes = DomainAssembly.GetTypes()
+            .Where(t => t.IsClass && !t.IsAbstract && typeof(Entity).IsAssignableFrom(t));
+
+        var violatingProperties = new List<string>();
+
+        foreach (var entityType in entityTypes)
+        {
+            var publicProperties = entityType.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+            foreach (var prop in publicProperties)
+            {
+                var propType = prop.PropertyType;
+                if (propType == typeof(string) || propType.IsArray)
+                    continue;
+
+                if (typeof(System.Collections.IEnumerable).IsAssignableFrom(propType))
+                {
+                    var isReadOnly = propType.IsGenericType &&
+                        (propType.GetGenericTypeDefinition() == typeof(IReadOnlyCollection<>) ||
+                         propType.GetGenericTypeDefinition() == typeof(IReadOnlyList<>));
+
+                    if (!isReadOnly && (typeof(System.Collections.ICollection).IsAssignableFrom(propType) ||
+                                       typeof(System.Collections.IList).IsAssignableFrom(propType)))
+                    {
+                        violatingProperties.Add($"{entityType.Name}.{prop.Name} ({propType.Name})");
+                    }
+                }
+            }
+        }
+
+        Assert.Empty(violatingProperties);
+    }
 }

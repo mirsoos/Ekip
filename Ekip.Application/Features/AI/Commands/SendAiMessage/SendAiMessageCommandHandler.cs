@@ -67,15 +67,12 @@ internal sealed class SendAiMessageCommandHandler(
 
         try
         {
-            var conversation = await conversationRepository.GetForUpdateAsync(request.ConversationId, cancellationToken);
-            if (conversation is null)
+            var access = await aiQueries.GetConversationAccessAsync(request.ConversationId, cancellationToken);
+            if (access is null)
                 return AiErrors.ConversationNotFound;
 
-            if (conversation.UserId != request.UserId)
+            if (access.UserId != request.UserId)
                 return AiErrors.ConversationAccessDenied;
-
-            if (conversation.IsDeleted)
-                return AiErrors.ConversationDeleted;
 
             var utcNow = DateTime.UtcNow;
             var quotaContext = await aiQueries.GetUserQuotaAndContextAsync(
@@ -99,7 +96,19 @@ internal sealed class SendAiMessageCommandHandler(
                 return AiErrors.DailyQuotaExceeded;
 
             IReadOnlyList<AiCandidateEkipDto> candidateEkips = [];
-            if (conversation.ContextMode == AIContextMode.EkipDiscovery)
+            var recentMessages = await conversationRepository.GetRecentMessagesAsync(
+                request.ConversationId,
+                HistoryWindowSize,
+                cancellationToken);
+
+            var conversationSummary = await conversationRepository.GetByIdAsync(request.ConversationId, cancellationToken);
+            if (conversationSummary is null)
+            {
+                await cacheService.DecrementFloorZeroAsync(quotaKey, cancellationToken);
+                return AiErrors.ConversationNotFound;
+            }
+
+            if (conversationSummary.ContextMode == AIContextMode.EkipDiscovery)
             {
                 candidateEkips = await aiQueries.FindDiscoveryCandidateEkipsAsync(
                     quotaContext.CityId,
@@ -109,19 +118,14 @@ internal sealed class SendAiMessageCommandHandler(
                     cancellationToken);
             }
 
-            var recentMessages = await conversationRepository.GetRecentMessagesAsync(
-                conversation.Id,
-                HistoryWindowSize,
-                cancellationToken);
-
             var historyItems = recentMessages
                 .Select(m => new AiCompanionHistoryItem(m.SentByUser, m.Content))
                 .ToList();
 
             var companionRequest = new AiCompanionRequest(
                 request.UserId,
-                conversation.Id,
-                conversation.ContextMode,
+                conversationSummary.Id,
+                conversationSummary.ContextMode,
                 request.Content.Trim(),
                 quotaContext.PersonaSummary,
                 historyItems,
@@ -137,7 +141,7 @@ internal sealed class SendAiMessageCommandHandler(
             var reply = replyResult.Value;
 
             var userMessageResult = AIMessage.CreateUserMessage(
-                conversation.Id,
+                request.ConversationId,
                 request.IdempotencyKey,
                 request.Content);
 
@@ -148,7 +152,7 @@ internal sealed class SendAiMessageCommandHandler(
             }
 
             var assistantMessageResult = AIMessage.CreateAssistantMessage(
-                conversation.Id,
+                request.ConversationId,
                 request.IdempotencyKey,
                 reply.Content,
                 reply.TokensUsed,
@@ -163,27 +167,44 @@ internal sealed class SendAiMessageCommandHandler(
             var userMessage = userMessageResult.Value;
             var assistantMessage = assistantMessageResult.Value;
 
-            conversationRepository.AddMessage(userMessage);
-            conversationRepository.AddMessage(assistantMessage);
+            var txResult = await unitOfWork.ExecuteInTransactionAsync(async ct =>
+            {
+                var conversation = await conversationRepository.GetForUpdateAsync(request.ConversationId, ct);
+                if (conversation is null)
+                    return Result.Failure(AiErrors.ConversationNotFound);
 
-            var recordResult = conversation.RecordMessageExchange(
-                userMessage.Id,
-                assistantMessage.Id,
-                reply.TokensUsed,
-                utcNow,
-                reply.SuggestedConversationTitle);
+                if (conversation.UserId != request.UserId)
+                    return Result.Failure(AiErrors.ConversationAccessDenied);
 
-            if (recordResult.IsFailure)
+                if (conversation.IsDeleted)
+                    return Result.Failure(AiErrors.ConversationDeleted);
+
+                conversationRepository.AddMessage(userMessage);
+                conversationRepository.AddMessage(assistantMessage);
+
+                var recordResult = conversation.RecordMessageExchange(
+                    userMessage.Id,
+                    assistantMessage.Id,
+                    reply.TokensUsed,
+                    utcNow,
+                    reply.SuggestedConversationTitle);
+
+                if (recordResult.IsFailure)
+                    return recordResult;
+
+                await unitOfWork.SaveChangesAsync(ct);
+                return Result.Success();
+            }, cancellationToken);
+
+            if (txResult.IsFailure)
             {
                 await cacheService.DecrementFloorZeroAsync(quotaKey, cancellationToken);
-                return recordResult.Error;
+                return txResult.Error;
             }
-
-            await unitOfWork.SaveChangesAsync(cancellationToken);
 
             var remainingQuota = Math.Max(0, quotaContext.DailyLimit - (int)currentCount);
             var responseDto = new SendAiMessageResultDto(
-                conversation.Id,
+                request.ConversationId,
                 userMessage.Id,
                 assistantMessage.Id,
                 assistantMessage.Content,
