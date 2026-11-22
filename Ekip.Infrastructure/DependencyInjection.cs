@@ -1,4 +1,5 @@
 ﻿using Ekip.Application.Interfaces;
+using Ekip.Infrastructure.AI;
 using Ekip.Infrastructure.Caching;
 using Ekip.Infrastructure.Caching.Redis;
 using Ekip.Infrastructure.Security.Password;
@@ -22,7 +23,8 @@ public static class DependencyInjection
         services.AddSingleton<IIdempotencyService, RedisIdempotencyService>();
         services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
         services.AddSingleton<IReferralCodeGenerator, ReferralCodeGenerator>();
-
+        services.AddSingleton<IAiCompanionService, DeterministicAiCompanionService>();
+        services.AddSingleton<IAiMemoryExtractionService, DeterministicAiMemoryExtractionService>();
         var rabbitConnectionString = configuration.GetConnectionString("rabbitmq")
             ?? throw new InvalidOperationException("Connection string 'rabbitmq' was not found.");
 

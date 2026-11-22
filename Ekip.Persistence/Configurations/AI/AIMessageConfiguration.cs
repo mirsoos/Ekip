@@ -15,9 +15,8 @@ public sealed class AIMessageConfiguration : IEntityTypeConfiguration<AIMessage>
 
         builder.Property(x => x.Content)
             .IsRequired()
-            .HasMaxLength(8000);
+            .HasMaxLength(AIMessage.MaxContentLength);
 
-        // PostgreSQL native uuid[] with Backing Field
         builder.Property(x => x.SuggestedEkipIds)
             .HasField("_suggestedEkipIds")
             .UsePropertyAccessMode(PropertyAccessMode.Field)
@@ -28,7 +27,9 @@ public sealed class AIMessageConfiguration : IEntityTypeConfiguration<AIMessage>
             .HasForeignKey(x => x.AIConversationId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        builder.HasIndex(x => x.IdempotencyKey).IsUnique();
-        builder.HasIndex(x => new { x.AIConversationId, x.CreatedAtUtc });
+        builder.HasIndex(x => new { x.AIConversationId, x.IdempotencyKey, x.SentByUser })
+            .IsUnique();
+
+        builder.HasIndex(x => new { x.AIConversationId, x.Id });
     }
 }

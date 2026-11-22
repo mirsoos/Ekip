@@ -1,8 +1,10 @@
 ﻿using Ekip.Api.Grpc.User;
 using Ekip.Domain.Entities.Admin;
 using Ekip.Domain.Entities.Location;
+using Ekip.Domain.Entities.Subscription;
 using Ekip.Domain.Enums.User;
 using Ekip.Domain.ValueObjects.Ekip;
+using Ekip.Domain.ValueObjects.Subscription;
 using Ekip.Persistence.Context;
 using Grpc.Core;
 using Grpc.Net.Client;
@@ -27,6 +29,8 @@ public abstract class IntegrationTestBase(IntegrationTestWebAppFactory factory)
         Gender gender = Gender.Male,
         string birthDate = "1995-01-01")
     {
+        await EnsureFreeTierSubscriptionPlanExistsAsync();
+
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var response = await userClient.RegisterUserAsync(new RegisterUserGrpcRequest
         {
@@ -41,6 +45,36 @@ public abstract class IntegrationTestBase(IntegrationTestWebAppFactory factory)
         });
 
         return Guid.Parse(response.UserId);
+    }
+
+    protected async Task EnsureFreeTierSubscriptionPlanExistsAsync()
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+
+        var exists = await db.Set<SubscriptionPlan>()
+            .AnyAsync(p => p.Code == "FREE_TIER" && p.IsActive);
+
+        if (exists)
+            return;
+
+        var price = SubscriptionPrice.Free("IRR");
+        var entitlements = PlanEntitlements.Create(
+            maxActiveEkips: 3,
+            dailyAiMessagesQuota: 10,
+            canCreateRecurringEkips: false,
+            canCreateBusinessEkips: false).Value;
+
+        var plan = SubscriptionPlan.Create(
+            code: "FREE_TIER",
+            title: "Free Plan",
+            price: price,
+            entitlements: entitlements,
+            durationDays: 0,
+            isActive: true).Value;
+
+        db.Set<SubscriptionPlan>().Add(plan);
+        await db.SaveChangesAsync();
     }
 
     protected async Task<Guid> GetOrCreateTestCityIdAsync()

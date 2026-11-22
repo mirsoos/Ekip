@@ -1,4 +1,5 @@
 ﻿using Ekip.Application.Interfaces;
+using Ekip.Application.Interfaces.Queries.AI;
 using Ekip.Application.Interfaces.Queries.Discount;
 using Ekip.Application.Interfaces.Queries.Ekip;
 using Ekip.Application.Interfaces.Queries.Gamification;
@@ -15,10 +16,12 @@ using Ekip.Application.Interfaces.Repositories.Messaging;
 using Ekip.Application.Interfaces.Repositories.Moderation;
 using Ekip.Application.Interfaces.Repositories.Notification;
 using Ekip.Application.Interfaces.Repositories.Review;
+using Ekip.Application.Interfaces.Repositories.Subscription;
 using Ekip.Application.Interfaces.Repositories.Support;
 using Ekip.Application.Interfaces.Repositories.User;
 using Ekip.Persistence.Context;
 using Ekip.Persistence.Interceptors;
+using Ekip.Persistence.Queries.AI;
 using Ekip.Persistence.Queries.Discount;
 using Ekip.Persistence.Queries.Ekip;
 using Ekip.Persistence.Queries.Gamification;
@@ -36,6 +39,7 @@ using Ekip.Persistence.Repositories.Messaging;
 using Ekip.Persistence.Repositories.Moderation;
 using Ekip.Persistence.Repositories.Notification;
 using Ekip.Persistence.Repositories.Review;
+using Ekip.Persistence.Repositories.Subscription;
 using Ekip.Persistence.Repositories.Support;
 using Ekip.Persistence.Repositories.User;
 using Microsoft.EntityFrameworkCore;
@@ -114,6 +118,10 @@ public static class DependencyInjection
         services.AddScoped<IPromoCodeRepository, PromoCodeRepository>();
         services.AddScoped<IAbuseReportRepository, AbuseReportRepository>();
         services.AddScoped<ITicketRepository, TicketRepository>();
+        services.AddScoped<IAiConversationRepository, AiConversationRepository>();
+        services.AddScoped<IUserIdentityVectorRepository, UserIdentityVectorRepository>();
+        services.AddScoped<ISubscriptionRepository, SubscriptionRepository>();
+        services.AddScoped<IAiQueries, AiQueries>();
 
         return services;
     }

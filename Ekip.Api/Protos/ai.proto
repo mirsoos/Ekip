@@ -1,0 +1,115 @@
+syntax = "proto3";
+
+option csharp_namespace = "Ekip.Api.Grpc.Ai";
+
+package ekip.ai.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service AiGrpc {
+  rpc StartAiConversation (StartAiConversationGrpcRequest) returns (StartAiConversationGrpcResponse);
+  rpc RenameAiConversation (RenameAiConversationGrpcRequest) returns (AiActionGrpcResponse);
+  rpc DeleteAiConversation (DeleteAiConversationGrpcRequest) returns (AiActionGrpcResponse);
+  rpc SendAiMessage (SendAiMessageGrpcRequest) returns (SendAiMessageGrpcResponse);
+  rpc GetUserAiConversations (GetUserAiConversationsGrpcRequest) returns (GetUserAiConversationsGrpcResponse);
+  rpc GetAiConversationMessages (GetAiConversationMessagesGrpcRequest) returns (GetAiConversationMessagesGrpcResponse);
+  rpc GetAiQuotaStatus (GetAiQuotaStatusGrpcRequest) returns (GetAiQuotaStatusGrpcResponse);
+}
+
+message StartAiConversationGrpcRequest {
+  string user_id = 1;
+  int32 context_mode = 2;
+  optional string title = 3;
+}
+
+message StartAiConversationGrpcResponse {
+  string conversation_id = 1;
+}
+
+message RenameAiConversationGrpcRequest {
+  string user_id = 1;
+  string conversation_id = 2;
+  string title = 3;
+}
+
+message DeleteAiConversationGrpcRequest {
+  string user_id = 1;
+  string conversation_id = 2;
+}
+
+message AiActionGrpcResponse {
+  bool success = 1;
+}
+
+message SendAiMessageGrpcRequest {
+  string user_id = 1;
+  string conversation_id = 2;
+  string idempotency_key = 3;
+  string content = 4;
+}
+
+message SendAiMessageGrpcResponse {
+  string conversation_id = 1;
+  string user_message_id = 2;
+  string assistant_message_id = 3;
+  string reply_content = 4;
+  int32 tokens_used = 5;
+  repeated string suggested_ekip_ids = 6;
+  int32 remaining_daily_quota = 7;
+  google.protobuf.Timestamp created_at_utc = 8;
+}
+
+message GetUserAiConversationsGrpcRequest {
+  string user_id = 1;
+  optional string cursor = 2;
+  optional int32 page_size = 3;
+}
+
+message AiConversationSummaryGrpcDto {
+  string id = 1;
+  optional string title = 2;
+  int32 context_mode = 3;
+  int32 total_tokens_used = 4;
+  google.protobuf.Timestamp last_activity_at_utc = 5;
+  google.protobuf.Timestamp created_at_utc = 6;
+}
+
+message GetUserAiConversationsGrpcResponse {
+  repeated AiConversationSummaryGrpcDto items = 1;
+  optional string next_cursor = 2;
+  bool has_more = 3;
+}
+
+message GetAiConversationMessagesGrpcRequest {
+  string user_id = 1;
+  string conversation_id = 2;
+  optional string cursor = 3;
+  optional int32 page_size = 4;
+}
+
+message AiMessageGrpcDto {
+  string id = 1;
+  string conversation_id = 2;
+  bool sent_by_user = 3;
+  string content = 4;
+  int32 tokens_used = 5;
+  repeated string suggested_ekip_ids = 6;
+  google.protobuf.Timestamp created_at_utc = 7;
+}
+
+message GetAiConversationMessagesGrpcResponse {
+  repeated AiMessageGrpcDto items = 1;
+  optional string next_cursor = 2;
+  bool has_more = 3;
+}
+
+message GetAiQuotaStatusGrpcRequest {
+  string user_id = 1;
+}
+
+message GetAiQuotaStatusGrpcResponse {
+  int32 used_today = 1;
+  int32 daily_limit = 2;
+  int32 remaining_today = 3;
+  google.protobuf.Timestamp reset_at_utc = 4;
+}

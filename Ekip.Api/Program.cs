@@ -63,6 +63,7 @@ app.MapGrpcService<NotificationGrpcService>();
 app.MapGrpcService<PromoCodeGrpcService>();
 app.MapGrpcService<ModerationGrpcService>();
 app.MapGrpcService<SupportGrpcService>();
+app.MapGrpcService<AiGrpcService>();
 app.MapControllers();
 
 app.Run();

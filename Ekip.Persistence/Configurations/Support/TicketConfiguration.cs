@@ -48,7 +48,7 @@ public sealed class TicketConfiguration : IEntityTypeConfiguration<Ticket>
         builder.Navigation(x => x.Messages)
             .UsePropertyAccessMode(PropertyAccessMode.Field);
 
-        builder.HasIndex(x => new { x.UserId, x.CreatedAtUtc });
+        builder.HasIndex(x => new { x.UserId, x.Id });
         builder.HasIndex(x => new { x.Status, x.Priority, x.UpdatedAtUtc });
     }
 }

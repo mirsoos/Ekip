@@ -2,6 +2,7 @@
 using Ekip.Application.Contracts;
 using Ekip.Application.Interfaces;
 using Ekip.Application.Interfaces.Repositories.Gamification;
+using Ekip.Application.Interfaces.Repositories.Subscription;
 using Ekip.Application.Interfaces.Repositories.User;
 using Ekip.Domain.Errors.User;
 using Ekip.Domain.Extensions;
@@ -14,6 +15,7 @@ namespace Ekip.Application.Features.User.Commands.RegisterUser;
 internal sealed class RegisterUserCommandHandler(
     IUserRepository userRepository,
     IGamificationRepository gamificationRepository,
+    ISubscriptionRepository subscriptionRepository,
     IPasswordHasher passwordHasher,
     IReferralCodeGenerator referralCodeGenerator,
     IIdempotencyService idempotencyService,
@@ -91,6 +93,9 @@ internal sealed class RegisterUserCommandHandler(
                     return UserErrors.ReferralCodeNotFound;
             }
 
+            var freePlan = await subscriptionRepository.GetFreePlanAsync(cancellationToken)
+                ?? throw new InvalidOperationException("Default FREE_TIER subscription plan was not found.");
+
             string? newReferralCode = null;
             for (var attempt = 0; attempt < MaxReferralCodeAttempts; attempt++)
             {
@@ -116,6 +121,7 @@ internal sealed class RegisterUserCommandHandler(
                 gender: request.UserGender,
                 birthDate: request.BirthDate,
                 utcNow: utcNow,
+                freePlan: freePlan,
                 email: email,
                 phoneNumber: phoneNumber,
                 cityId: request.CityId,
@@ -129,6 +135,7 @@ internal sealed class RegisterUserCommandHandler(
             userRepository.AddAccount(bundle.Account);
             userRepository.AddProfile(bundle.Profile);
             gamificationRepository.AddSummary(bundle.Summary);
+            subscriptionRepository.Add(bundle.Subscription);
 
             await unitOfWork.SaveChangesAsync(cancellationToken);
 

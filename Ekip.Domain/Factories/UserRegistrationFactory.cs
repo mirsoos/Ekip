@@ -1,4 +1,5 @@
 ﻿using Ekip.Domain.Entities.Gamification;
+using Ekip.Domain.Entities.Subscription;
 using Ekip.Domain.Entities.User;
 using Ekip.Domain.Enums.User;
 using Ekip.Domain.Results;
@@ -17,6 +18,7 @@ public static class UserRegistrationFactory
         Gender gender,
         DateOnly birthDate,
         DateTime utcNow,
+        SubscriptionPlan freePlan,
         Email? email = null,
         PhoneNumber? phoneNumber = null,
         Guid? cityId = null,
@@ -35,7 +37,7 @@ public static class UserRegistrationFactory
         if (accountResult.IsFailure)
             return accountResult.Error;
 
-        return CompleteBundle(accountResult.Value, firstName, lastName, gender, birthDate, utcNow, cityId);
+        return CompleteBundle(accountResult.Value, firstName, lastName, gender, birthDate, utcNow, cityId, freePlan);
     }
 
     public static Result<UserRegistrationBundle> CreateWithOAuth(
@@ -47,6 +49,7 @@ public static class UserRegistrationFactory
         Gender gender,
         DateOnly birthDate,
         DateTime utcNow,
+        SubscriptionPlan freePlan,
         string? passwordHash = null,
         Email? email = null,
         PhoneNumber? phoneNumber = null,
@@ -68,7 +71,7 @@ public static class UserRegistrationFactory
         if (accountResult.IsFailure)
             return accountResult.Error;
 
-        return CompleteBundle(accountResult.Value, firstName, lastName, gender, birthDate, utcNow, cityId);
+        return CompleteBundle(accountResult.Value, firstName, lastName, gender, birthDate, utcNow, cityId, freePlan);
     }
 
     public static Result<UserRegistrationBundle> Create(
@@ -80,6 +83,7 @@ public static class UserRegistrationFactory
         Gender gender,
         DateOnly birthDate,
         DateTime utcNow,
+        SubscriptionPlan freePlan,
         Email? email = null,
         PhoneNumber? phoneNumber = null,
         Guid? cityId = null,
@@ -93,6 +97,7 @@ public static class UserRegistrationFactory
             gender,
             birthDate,
             utcNow,
+            freePlan,
             email,
             phoneNumber,
             cityId,
@@ -105,7 +110,8 @@ public static class UserRegistrationFactory
         Gender gender,
         DateOnly birthDate,
         DateTime utcNow,
-        Guid? cityId)
+        Guid? cityId,
+        SubscriptionPlan freePlan)
     {
         var profileResult = UserProfile.Create(
             userId: account.Id,
@@ -119,11 +125,21 @@ public static class UserRegistrationFactory
         if (profileResult.IsFailure)
             return profileResult.Error;
 
+        var subscriptionResult = UserSubscription.Create(
+            userId: account.Id,
+            plan: freePlan,
+            idempotencyKey: Guid.CreateVersion7(),
+            utcNow: utcNow);
+
+        if (subscriptionResult.IsFailure)
+            return subscriptionResult.Error;
+
         var summary = UserGamificationSummary.Create(account.Id);
 
         return new UserRegistrationBundle(
             account,
             profileResult.Value,
-            summary);
+            summary,
+            subscriptionResult.Value);
     }
 }

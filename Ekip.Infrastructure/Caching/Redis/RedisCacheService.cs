@@ -70,4 +70,87 @@ internal sealed class RedisCacheService(IConnectionMultiplexer connectionMultipl
 
         await Database.KeyDeleteAsync(key);
     }
+
+    private static readonly LuaScript TryIncrementWithLimitScript = LuaScript.Prepare(
+        """
+        if redis.call('EXISTS', @key) == 0 then
+            local seed = tonumber(@seedIfMissing)
+            if seed > 0 then
+                redis.call('SET', @key, seed, 'PX', @ttlMs)
+            end
+        end
+        local current = tonumber(redis.call('GET', @key) or '0')
+        local limit = tonumber(@limit)
+        if current >= limit then
+            return {0, current}
+        end
+        local updated = redis.call('INCR', @key)
+        if updated == 1 or redis.call('PTTL', @key) < 0 then
+            redis.call('PEXPIRE', @key, @ttlMs)
+        end
+        return {1, updated}
+        """);
+
+    private static readonly LuaScript DecrementFloorZeroScript = LuaScript.Prepare(
+        """
+        local current = tonumber(redis.call('GET', @key) or '0')
+        if current > 0 then
+            return redis.call('DECR', @key)
+        end
+        return 0
+        """);
+
+    public async Task<long?> GetCounterAsync(
+        string key,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var value = await Database.StringGetAsync(key);
+        if (value.IsNullOrEmpty || !long.TryParse(value.ToString(), out var parsed))
+            return null;
+
+        return parsed;
+    }
+
+    public async Task<(bool Allowed, long CurrentCount)> TryIncrementWithLimitAsync(
+        string key,
+        long limit,
+        long seedIfMissing,
+        TimeSpan expirationIfNew,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var ttlMs = Math.Max(1L, (long)expirationIfNew.TotalMilliseconds);
+        var rawResult = (RedisResult[]?)await Database.ScriptEvaluateAsync(
+            TryIncrementWithLimitScript,
+            new
+            {
+                key = (RedisKey)key,
+                limit = Math.Max(0L, limit),
+                seedIfMissing = Math.Max(0L, seedIfMissing),
+                ttlMs
+            });
+
+        var allowed = rawResult is { Length: >= 2 } && (long)rawResult[0] == 1;
+        var currentCount = rawResult is { Length: >= 2 } ? (long)rawResult[1] : Math.Max(0L, limit);
+        return (allowed, currentCount);
+    }
+
+    public async Task<long> DecrementFloorZeroAsync(
+        string key,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var result = await Database.ScriptEvaluateAsync(
+            DecrementFloorZeroScript,
+            new { key = (RedisKey)key });
+
+        return (long)result;
+    }
 }

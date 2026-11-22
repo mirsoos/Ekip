@@ -17,9 +17,12 @@ public sealed class AIConversationConfiguration : IEntityTypeConfiguration<AICon
         builder.Property<uint>("Version").IsRowVersion();
 
         builder.Property(x => x.Title)
-            .HasMaxLength(200);
+            .HasMaxLength(AIConversation.MaxTitleLength);
 
         builder.Property(x => x.ContextMode)
+            .IsRequired();
+
+        builder.Property(x => x.LastActivityAtUtc)
             .IsRequired();
 
         builder.HasOne<UserAccount>()
@@ -27,11 +30,11 @@ public sealed class AIConversationConfiguration : IEntityTypeConfiguration<AICon
             .HasForeignKey(x => x.UserId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        builder.HasIndex(x => new { x.UserId, x.UpdatedAtUtc });
+        builder.HasIndex(x => new { x.UserId, x.LastActivityAtUtc, x.Id })
+            .HasFilter("is_deleted = false");
 
-        // Partial Index for background worker to quickly find conversations needing memory extraction
         builder.HasIndex(x => x.IsMemoryExtracted)
-            .HasFilter("is_memory_extracted = false");
+            .HasFilter("is_memory_extracted = false AND is_deleted = false");
 
         builder.HasQueryFilter(x => !x.IsDeleted);
     }

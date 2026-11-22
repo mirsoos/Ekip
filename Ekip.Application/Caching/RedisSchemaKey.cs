@@ -12,6 +12,12 @@ public static class RedisSchemaKey
     private const string AiDailyQuotaPrefix = "ekip:quota:ai_daily:";
 
 
+    public static string SendAiMessageIdempotency(Guid userId, Guid idempotencyKey)
+        => $"{IdempotencyPrefix}ai_msg:{userId:N}:{idempotencyKey:N}";
+
+    public static string AiConversationLock(Guid conversationId)
+        => $"{LockPrefix}ai_conv:{conversationId:N}";
+
     public static string SubmitAbuseReportIdempotency(Guid reporterId, Guid idempotencyKey)
         => $"{IdempotencyPrefix}abuse_report:{reporterId:N}:{idempotencyKey:N}";
 

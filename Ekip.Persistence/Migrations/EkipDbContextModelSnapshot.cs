@@ -53,6 +53,10 @@ namespace Ekip.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_memory_extracted");
 
+                    b.Property<DateTime>("LastActivityAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_activity_at_utc");
+
                     b.Property<DateTime?>("LastMemoryExtractedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_memory_extracted_at_utc");
@@ -85,10 +89,11 @@ namespace Ekip.Persistence.Migrations
 
                     b.HasIndex("IsMemoryExtracted")
                         .HasDatabaseName("ix_ai_conversation_is_memory_extracted")
-                        .HasFilter("is_memory_extracted = false");
+                        .HasFilter("is_memory_extracted = false AND is_deleted = false");
 
-                    b.HasIndex("UserId", "UpdatedAtUtc")
-                        .HasDatabaseName("ix_ai_conversation_user_id_updated_at_utc");
+                    b.HasIndex("UserId", "LastActivityAtUtc", "Id")
+                        .HasDatabaseName("ix_ai_conversation_user_id_last_activity_at_utc_id")
+                        .HasFilter("is_deleted = false");
 
                     b.ToTable("ai_conversation", (string)null);
                 });
@@ -133,12 +138,12 @@ namespace Ekip.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_ai_message");
 
-                    b.HasIndex("IdempotencyKey")
-                        .IsUnique()
-                        .HasDatabaseName("ix_ai_message_idempotency_key");
+                    b.HasIndex("AIConversationId", "Id")
+                        .HasDatabaseName("ix_ai_message_ai_conversation_id_id");
 
-                    b.HasIndex("AIConversationId", "CreatedAtUtc")
-                        .HasDatabaseName("ix_ai_message_ai_conversation_id_created_at_utc");
+                    b.HasIndex("AIConversationId", "IdempotencyKey", "SentByUser")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ai_message_ai_conversation_id_idempotency_key_sent_by_user");
 
                     b.ToTable("ai_message", (string)null);
                 });
@@ -2462,8 +2467,8 @@ namespace Ekip.Persistence.Migrations
                     b.HasIndex("AssignedAdminId")
                         .HasDatabaseName("ix_ticket_assigned_admin_id");
 
-                    b.HasIndex("UserId", "CreatedAtUtc")
-                        .HasDatabaseName("ix_ticket_user_id_created_at_utc");
+                    b.HasIndex("UserId", "Id")
+                        .HasDatabaseName("ix_ticket_user_id_id");
 
                     b.HasIndex("Status", "Priority", "UpdatedAtUtc")
                         .HasDatabaseName("ix_ticket_status_priority_updated_at_utc");
