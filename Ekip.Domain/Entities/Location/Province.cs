@@ -1,4 +1,6 @@
 ﻿using Ekip.Domain.Base;
+using Ekip.Domain.Errors.Location;
+using Ekip.Domain.Results;
 
 namespace Ekip.Domain.Entities.Location;
 
@@ -33,7 +35,7 @@ public class Province : BaseEntity, IAggregateRoot, IAuditableEntity
         CreatedAtUtc = createdAtUtc;
     }
 
-    public static Province Create(
+    public static Result<Province> Create(
         Guid countryId,
         string nativeName,
         string englishName,
@@ -41,9 +43,17 @@ public class Province : BaseEntity, IAggregateRoot, IAuditableEntity
         int displayOrder = 0,
         bool isActive = true)
     {
-        if (countryId == Guid.Empty) throw new ArgumentException("CountryId cannot be empty.", nameof(countryId));
-        ArgumentException.ThrowIfNullOrWhiteSpace(nativeName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(englishName);
+        if (countryId == Guid.Empty)
+            throw new ArgumentException("CountryId cannot be empty.", nameof(countryId));
+
+        if (string.IsNullOrWhiteSpace(nativeName) || nativeName.Trim().Length > 100)
+            return LocationErrors.InvalidNativeName;
+
+        if (string.IsNullOrWhiteSpace(englishName) || englishName.Trim().Length > 100)
+            return LocationErrors.InvalidEnglishName;
+
+        if (displayOrder < 0)
+            return LocationErrors.InvalidDisplayOrder;
 
         return new Province(
             countryId,
@@ -53,4 +63,29 @@ public class Province : BaseEntity, IAggregateRoot, IAuditableEntity
             isActive,
             utcNow);
     }
+
+    public Result Update(
+        string nativeName,
+        string englishName,
+        int displayOrder,
+        bool isActive)
+    {
+        if (string.IsNullOrWhiteSpace(nativeName) || nativeName.Trim().Length > 100)
+            return LocationErrors.InvalidNativeName;
+
+        if (string.IsNullOrWhiteSpace(englishName) || englishName.Trim().Length > 100)
+            return LocationErrors.InvalidEnglishName;
+
+        if (displayOrder < 0)
+            return LocationErrors.InvalidDisplayOrder;
+
+        NativeName = nativeName.Trim();
+        EnglishName = englishName.Trim();
+        DisplayOrder = displayOrder;
+        IsActive = isActive;
+
+        return Result.Success();
+    }
+
+    public void SetActiveStatus(bool isActive) => IsActive = isActive;
 }

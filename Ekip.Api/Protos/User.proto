@@ -13,6 +13,76 @@ service UserGrpc {
   rpc UpdateUserSocialLinks (UpdateUserSocialLinksGrpcRequest) returns (UpdateUserSocialLinksGrpcResponse);
   rpc UpdateUserInterests (UpdateUserInterestsGrpcRequest) returns (UpdateUserInterestsGrpcResponse);
   rpc UpdateProfileDetails (UpdateProfileDetailsGrpcRequest) returns (UpdateProfileDetailsGrpcResponse);
+  rpc Login (LoginGrpcRequest) returns (AuthTokensGrpcResponse);
+  rpc RefreshToken (RefreshTokenGrpcRequest) returns (AuthTokensGrpcResponse);
+  rpc Logout (LogoutGrpcRequest) returns (LogoutGrpcResponse);
+  rpc RevokeSession (RevokeSessionGrpcRequest) returns (RevokeSessionGrpcResponse);
+  rpc GetUserActiveSessions (GetUserActiveSessionsGrpcRequest) returns (GetUserActiveSessionsGrpcResponse);
+}
+
+message LoginGrpcRequest {
+  int32 identifier_type = 1;
+  string identifier = 2;
+  string password = 3;
+  string device_id = 4;
+  int32 device_type = 5;
+  optional string device_name = 6;
+  optional string app_version = 7;
+  optional string fcm_push_token = 8;
+  optional string ip_address = 9;
+}
+
+message RefreshTokenGrpcRequest {
+  string refresh_token = 1;
+  optional string ip_address = 2;
+}
+
+message AuthTokensGrpcResponse {
+  string user_id = 1;
+  string session_id = 2;
+  string access_token = 3;
+  google.protobuf.Timestamp access_token_expires_at_utc = 4;
+  string refresh_token = 5;
+  google.protobuf.Timestamp refresh_token_expires_at_utc = 6;
+  int32 token_version = 7;
+}
+
+message LogoutGrpcRequest {
+}
+
+message LogoutGrpcResponse {
+  bool success = 1;
+}
+
+message RevokeSessionGrpcRequest {
+  string session_id = 1;
+}
+
+message RevokeSessionGrpcResponse {
+  bool success = 1;
+}
+
+message GetUserActiveSessionsGrpcRequest {
+  optional string cursor = 1;
+  int32 page_size = 2;
+}
+
+message UserDeviceSessionGrpcDto {
+  string session_id = 1;
+  string device_id = 2;
+  int32 device_type = 3;
+  optional string device_name = 4;
+  optional string app_version = 5;
+  optional string ip_address = 6;
+  google.protobuf.Timestamp last_active_at_utc = 7;
+  google.protobuf.Timestamp expires_at_utc = 8;
+  google.protobuf.Timestamp created_at_utc = 9;
+}
+
+message GetUserActiveSessionsGrpcResponse {
+  repeated UserDeviceSessionGrpcDto items = 1;
+  optional string next_cursor = 2;
+  bool has_more = 3;
 }
 
 message RegisterUserGrpcRequest {

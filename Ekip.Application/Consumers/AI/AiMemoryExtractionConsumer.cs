@@ -89,7 +89,8 @@ public sealed class AiMemoryExtractionConsumer(
             userIdentityVectorRepository.Add(createResult.Value);
         }
 
-        var markResult = conversation.MarkMemoryExtracted(utcNow);
+        var lastMessageCreatedAtUtc = unextractedMessages[^1].CreatedAtUtc;
+        var markResult = conversation.MarkMemoryExtracted(lastMessageCreatedAtUtc);
         if (markResult.IsFailure)
             return;
 

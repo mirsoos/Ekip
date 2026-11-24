@@ -23,6 +23,7 @@ namespace Ekip.Persistence.Migrations
                 .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "postgis");
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "vector");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1595,6 +1596,20 @@ namespace Ekip.Persistence.Migrations
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("CenterPoint"), "gist");
 
+                    b.HasIndex("EnglishName")
+                        .HasDatabaseName("ix_city_english_name")
+                        .HasFilter("is_active = true");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("EnglishName"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("EnglishName"), new[] { "gin_trgm_ops" });
+
+                    b.HasIndex("NativeName")
+                        .HasDatabaseName("ix_city_native_name")
+                        .HasFilter("is_active = true");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("NativeName"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("NativeName"), new[] { "gin_trgm_ops" });
+
                     b.HasIndex("CountryId", "IsActive")
                         .HasDatabaseName("ix_city_country_id_is_active");
 
@@ -2777,6 +2792,11 @@ namespace Ekip.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_active_at_utc");
 
+                    b.Property<string>("PreviousRefreshTokenHash")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("previous_refresh_token_hash");
+
                     b.Property<string>("RefreshTokenHash")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -2787,9 +2807,8 @@ namespace Ekip.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("revoked_at_utc");
 
-                    b.Property<string>("RevokedReason")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
+                    b.Property<int?>("RevokedReason")
+                        .HasColumnType("integer")
                         .HasColumnName("revoked_reason");
 
                     b.Property<int>("TokenVersion")
@@ -2817,6 +2836,11 @@ namespace Ekip.Persistence.Migrations
                         .HasDatabaseName("ix_user_device_session_fcm_push_token")
                         .HasFilter("fcm_push_token IS NOT NULL");
 
+                    b.HasIndex("PreviousRefreshTokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_user_device_session_previous_refresh_token_hash")
+                        .HasFilter("previous_refresh_token_hash IS NOT NULL");
+
                     b.HasIndex("RefreshTokenHash")
                         .IsUnique()
                         .HasDatabaseName("ix_user_device_session_refresh_token_hash");
@@ -2824,6 +2848,11 @@ namespace Ekip.Persistence.Migrations
                     b.HasIndex("UserId", "DeviceId")
                         .IsUnique()
                         .HasDatabaseName("ix_user_device_session_user_id_device_id");
+
+                    b.HasIndex("UserId", "LastActiveAtUtc", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("ix_user_device_session_user_id_last_active_at_utc_id")
+                        .HasFilter("is_revoked = false");
 
                     b.ToTable("user_device_session", (string)null);
                 });

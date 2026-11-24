@@ -96,7 +96,7 @@ public sealed class EkipDbContext(DbContextOptions<EkipDbContext> options)
         // ۱. فعال‌سازی اکستنشن‌های PostgreSQL
         modelBuilder.HasPostgresExtension("postgis");
         modelBuilder.HasPostgresExtension("vector");
-
+        modelBuilder.HasPostgresExtension("pg_trgm");
         // ۲. اعمال خودکار تمام ۴۱ فایل IEntityTypeConfiguration
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(EkipDbContext).Assembly);
 

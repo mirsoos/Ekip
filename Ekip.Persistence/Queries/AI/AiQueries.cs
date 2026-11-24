@@ -53,7 +53,8 @@ internal sealed class AiQueries(ISqlConnectionFactory connectionFactory) : IAiQu
     private const string GetConversationAccessSql = """
         SELECT
             id AS Id,
-            user_id AS UserId
+            user_id AS UserId,
+            context_mode AS ContextMode
         FROM ai_conversation
         WHERE id = @ConversationId
           AND is_deleted = FALSE;
@@ -216,8 +217,8 @@ internal sealed class AiQueries(ISqlConnectionFactory connectionFactory) : IAiQu
     }
 
     public async Task<AiConversationAccessDto?> GetConversationAccessAsync(
-        Guid conversationId,
-        CancellationToken cancellationToken = default)
+            Guid conversationId,
+            CancellationToken cancellationToken = default)
     {
         await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
 
@@ -226,7 +227,10 @@ internal sealed class AiQueries(ISqlConnectionFactory connectionFactory) : IAiQu
             new { ConversationId = conversationId },
             cancellationToken: cancellationToken);
 
-        return await connection.QuerySingleOrDefaultAsync<AiConversationAccessDto>(command);
+        var row = await connection.QuerySingleOrDefaultAsync<ConversationAccessRow>(command);
+        return row is null
+            ? null
+            : new AiConversationAccessDto(row.Id, row.UserId, (AIContextMode)row.ContextMode);
     }
 
     public async Task<CursorPagedResult<AiMessageDto>> GetConversationMessagesAsync(
@@ -452,6 +456,12 @@ internal sealed class AiQueries(ISqlConnectionFactory connectionFactory) : IAiQu
         public DateTime EventDateTimeUtc { get; init; }
     }
 
+    private sealed class ConversationAccessRow
+    {
+        public Guid Id { get; init; }
+        public Guid UserId { get; init; }
+        public int ContextMode { get; init; }
+    }
     private sealed class MemorySnapshotRow
     {
         public Guid UserId { get; init; }

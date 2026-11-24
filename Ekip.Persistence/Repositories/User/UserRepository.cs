@@ -49,11 +49,47 @@ internal sealed class UserRepository(EkipDbContext dbContext) : IUserRepository
             .Select(u => (Guid?)u.Id)
             .FirstOrDefaultAsync(cancellationToken);
     }
-    public Task<UserProfile?> GetProfileByUserIdAsync(Guid userId, CancellationToken cancellationToken = default)
+
+    public Task<UserAccount?> GetAccountByIdAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        return dbContext.Set<UserAccount>()
+            .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+    }
+
+    public Task<UserAccount?> GetAccountByUsernameAsync(
+        Username username,
+        CancellationToken cancellationToken = default)
+    {
+        return dbContext.Set<UserAccount>()
+            .FirstOrDefaultAsync(u => u.Username == username, cancellationToken);
+    }
+
+    public Task<UserAccount?> GetAccountByEmailAsync(
+        Email email,
+        CancellationToken cancellationToken = default)
+    {
+        return dbContext.Set<UserAccount>()
+            .FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
+    }
+
+    public Task<UserAccount?> GetAccountByPhoneNumberAsync(
+        PhoneNumber phoneNumber,
+        CancellationToken cancellationToken = default)
+    {
+        return dbContext.Set<UserAccount>()
+            .FirstOrDefaultAsync(u => u.PhoneNumber == phoneNumber, cancellationToken);
+    }
+
+    public Task<UserProfile?> GetProfileByUserIdAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
     {
         return dbContext.Set<UserProfile>()
             .FirstOrDefaultAsync(p => p.UserId == userId, cancellationToken);
     }
+
     public void AddAccount(UserAccount account)
     {
         dbContext.Set<UserAccount>().Add(account);

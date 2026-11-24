@@ -1,4 +1,6 @@
 ﻿using Ekip.Domain.Base;
+using Ekip.Domain.Errors.Location;
+using Ekip.Domain.Results;
 using Ekip.Domain.ValueObjects.Ekip;
 
 namespace Ekip.Domain.Entities.Location;
@@ -40,7 +42,7 @@ public class City : BaseEntity, IAggregateRoot, IAuditableEntity
         CreatedAtUtc = createdAtUtc;
     }
 
-    public static City Create(
+    public static Result<City> Create(
         Guid countryId,
         Guid provinceId,
         string nativeName,
@@ -51,11 +53,25 @@ public class City : BaseEntity, IAggregateRoot, IAuditableEntity
         int displayOrder = 0,
         bool isActive = true)
     {
-        if (countryId == Guid.Empty) throw new ArgumentException("CountryId cannot be empty.", nameof(countryId));
-        if (provinceId == Guid.Empty) throw new ArgumentException("ProvinceId cannot be empty.", nameof(provinceId));
-        ArgumentException.ThrowIfNullOrWhiteSpace(nativeName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(englishName);
+        if (countryId == Guid.Empty)
+            throw new ArgumentException("CountryId cannot be empty.", nameof(countryId));
+
+        if (provinceId == Guid.Empty)
+            throw new ArgumentException("ProvinceId cannot be empty.", nameof(provinceId));
+
         ArgumentNullException.ThrowIfNull(centerPoint);
+
+        if (string.IsNullOrWhiteSpace(nativeName) || nativeName.Trim().Length > 100)
+            return LocationErrors.InvalidNativeName;
+
+        if (string.IsNullOrWhiteSpace(englishName) || englishName.Trim().Length > 100)
+            return LocationErrors.InvalidEnglishName;
+
+        if (!double.IsFinite(defaultZoomLevel) || defaultZoomLevel is < 1.0 or > 22.0)
+            return LocationErrors.InvalidZoomLevel;
+
+        if (displayOrder < 0)
+            return LocationErrors.InvalidDisplayOrder;
 
         return new City(
             countryId,
@@ -68,4 +84,38 @@ public class City : BaseEntity, IAggregateRoot, IAuditableEntity
             isActive,
             utcNow);
     }
+
+    public Result Update(
+        string nativeName,
+        string englishName,
+        GeoLocation centerPoint,
+        double defaultZoomLevel,
+        int displayOrder,
+        bool isActive)
+    {
+        ArgumentNullException.ThrowIfNull(centerPoint);
+
+        if (string.IsNullOrWhiteSpace(nativeName) || nativeName.Trim().Length > 100)
+            return LocationErrors.InvalidNativeName;
+
+        if (string.IsNullOrWhiteSpace(englishName) || englishName.Trim().Length > 100)
+            return LocationErrors.InvalidEnglishName;
+
+        if (!double.IsFinite(defaultZoomLevel) || defaultZoomLevel is < 1.0 or > 22.0)
+            return LocationErrors.InvalidZoomLevel;
+
+        if (displayOrder < 0)
+            return LocationErrors.InvalidDisplayOrder;
+
+        NativeName = nativeName.Trim();
+        EnglishName = englishName.Trim();
+        CenterPoint = centerPoint;
+        DefaultZoomLevel = defaultZoomLevel;
+        DisplayOrder = displayOrder;
+        IsActive = isActive;
+
+        return Result.Success();
+    }
+
+    public void SetActiveStatus(bool isActive) => IsActive = isActive;
 }

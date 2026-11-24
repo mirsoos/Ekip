@@ -31,13 +31,13 @@ public sealed class EkipFeedAndDetailsTests(IntegrationTestWebAppFactory factory
         var country = await db.Set<Country>().FirstOrDefaultAsync(c => c.IsoCode == "IR");
         if (country is null)
         {
-            country = Country.Create("ایران", "Iran", "IR", "+98", "IRR", "Asia/Tehran", nowUtc);
+            country = Country.Create("ایران", "Iran", "IR", "+98", "IRR", "Asia/Tehran", nowUtc).Value;
             db.Set<Country>().Add(country);
         }
 
-        var province = Province.Create(country.Id, $"{nativeName}_Province", $"{englishName}_Province", nowUtc);
+        var province = Province.Create(country.Id, $"{nativeName}_Province", $"{englishName}_Province", nowUtc).Value;
         var center = GeoLocation.Create(lat, lon).Value;
-        var city = City.Create(country.Id, province.Id, nativeName, englishName, center, nowUtc);
+        var city = City.Create(country.Id, province.Id, nativeName, englishName, center, nowUtc).Value;
 
         db.Set<Province>().Add(province);
         db.Set<City>().Add(city);

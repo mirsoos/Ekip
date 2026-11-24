@@ -40,5 +40,15 @@ public sealed class CityConfiguration : IEntityTypeConfiguration<City>
         builder.HasIndex(x => new { x.ProvinceId, x.IsActive, x.DisplayOrder });
         builder.HasIndex(x => new { x.CountryId, x.IsActive });
         builder.HasIndex(x => x.CenterPoint).HasMethod("gist");
+
+        builder.HasIndex(x => x.NativeName)
+            .HasMethod("gin")
+            .HasOperators("gin_trgm_ops")
+            .HasFilter("is_active = true");
+
+        builder.HasIndex(x => x.EnglishName)
+            .HasMethod("gin")
+            .HasOperators("gin_trgm_ops")
+            .HasFilter("is_active = true");
     }
 }

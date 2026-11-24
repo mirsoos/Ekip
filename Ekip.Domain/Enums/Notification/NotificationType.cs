@@ -28,5 +28,7 @@ public enum NotificationType
     PromoCodeGiftReceived,            // دریافت کد تخفیف هدیه یا اختصاصی
     SupportTicketReplied,             // پاسخ کارشناس پشتیبانی به تیکت کاربر
     AbuseReportStatusUpdated,         // مشخص شدن نتیجه گزارش تخلف ثبت‌شده
-    SystemBroadcast                   // اطلاعیه سراسری مدیریت سیستم
+    SystemBroadcast,                   // اطلاعیه سراسری مدیریت سیستم
+    NewDeviceLogin,
+    SecurityAlert
 }

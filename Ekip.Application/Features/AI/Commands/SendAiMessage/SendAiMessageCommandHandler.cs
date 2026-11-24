@@ -96,19 +96,7 @@ internal sealed class SendAiMessageCommandHandler(
                 return AiErrors.DailyQuotaExceeded;
 
             IReadOnlyList<AiCandidateEkipDto> candidateEkips = [];
-            var recentMessages = await conversationRepository.GetRecentMessagesAsync(
-                request.ConversationId,
-                HistoryWindowSize,
-                cancellationToken);
-
-            var conversationSummary = await conversationRepository.GetByIdAsync(request.ConversationId, cancellationToken);
-            if (conversationSummary is null)
-            {
-                await cacheService.DecrementFloorZeroAsync(quotaKey, cancellationToken);
-                return AiErrors.ConversationNotFound;
-            }
-
-            if (conversationSummary.ContextMode == AIContextMode.EkipDiscovery)
+            if (access.ContextMode == AIContextMode.EkipDiscovery)
             {
                 candidateEkips = await aiQueries.FindDiscoveryCandidateEkipsAsync(
                     quotaContext.CityId,
@@ -118,14 +106,19 @@ internal sealed class SendAiMessageCommandHandler(
                     cancellationToken);
             }
 
+            var recentMessages = await conversationRepository.GetRecentMessagesAsync(
+                access.Id,
+                HistoryWindowSize,
+                cancellationToken);
+
             var historyItems = recentMessages
                 .Select(m => new AiCompanionHistoryItem(m.SentByUser, m.Content))
                 .ToList();
 
             var companionRequest = new AiCompanionRequest(
                 request.UserId,
-                conversationSummary.Id,
-                conversationSummary.ContextMode,
+                access.Id,
+                access.ContextMode,
                 request.Content.Trim(),
                 quotaContext.PersonaSummary,
                 historyItems,

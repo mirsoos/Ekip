@@ -3,10 +3,15 @@ using Ekip.Api.gRPC.Services;
 using Ekip.Api.Middlewares;
 using Ekip.Application;
 using Ekip.Infrastructure;
+using Ekip.Infrastructure.Security.Jwt;
 using Ekip.Persistence;
 using Ekip.Persistence.Context;
 using Ekip.ServiceDefaults;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
+using Microsoft.IdentityModel.JsonWebTokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,6 +28,29 @@ builder.EnrichNpgsqlDbContext<EkipDbContext>(settings =>
 
 builder.AddRedisClient("redis");
 builder.Services.AddInfrastructureServices(builder.Configuration);
+
+var jwtOptions = JwtOptions.FromConfiguration(builder.Configuration);
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwtOptions.Issuer,
+            ValidateAudience = true,
+            ValidAudience = jwtOptions.Audience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.SigningKey)),
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.Zero,
+            NameClaimType = JwtRegisteredClaimNames.Sub
+        };
+    });
+
+builder.Services.AddAuthorization();
 
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
@@ -51,6 +79,7 @@ if (app.Environment.IsDevelopment())
     app.UseHttpsRedirection();
 }
 
+app.UseAuthentication();
 app.UseAuthorization();
 app.MapGrpcService<UserGrpcService>();
 app.MapGrpcService<GamificationGrpcService>();
@@ -64,6 +93,7 @@ app.MapGrpcService<PromoCodeGrpcService>();
 app.MapGrpcService<ModerationGrpcService>();
 app.MapGrpcService<SupportGrpcService>();
 app.MapGrpcService<AiGrpcService>();
+app.MapGrpcService<LocationGrpcService>();
 app.MapControllers();
 
 app.Run();

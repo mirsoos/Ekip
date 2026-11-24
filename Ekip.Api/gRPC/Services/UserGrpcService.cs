@@ -1,15 +1,22 @@
-﻿using System.Globalization;
-using Ekip.Api.Grpc.User;
+﻿using Ekip.Api.Grpc.User;
+using Ekip.Application.DTOs.User;
+using Ekip.Application.Features.User.Commands.LoginWithPassword;
+using Ekip.Application.Features.User.Commands.Logout;
+using Ekip.Application.Features.User.Commands.RefreshToken;
 using Ekip.Application.Features.User.Commands.RegisterUser;
+using Ekip.Application.Features.User.Commands.RevokeSession;
 using Ekip.Application.Features.User.Commands.SetMoodWidget;
 using Ekip.Application.Features.User.Commands.UpdateProfileDetails;
 using Ekip.Application.Features.User.Commands.UpdateUserInterests;
 using Ekip.Application.Features.User.Commands.UpdateUserSocialLinks;
+using Ekip.Application.Features.User.Queries.GetUserActiveSessions;
 using Ekip.Application.Features.User.Queries.GetUserProfile;
 using Ekip.Domain.Enums.User;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
+using System.Globalization;
 
 namespace Ekip.Api.gRPC.Services;
 
@@ -243,4 +250,136 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
 
         return new UpdateProfileDetailsGrpcResponse { Success = true };
     }
+
+    public override async Task<AuthTokensGrpcResponse> Login(
+        LoginGrpcRequest request,
+        ServerCallContext context)
+    {
+        var ipAddress = context.ResolveClientIpAddress(request.HasIpAddress ? request.IpAddress : null);
+
+        var command = new LoginWithPasswordCommand(
+            IdentifierType: (LoginIdentifierType)request.IdentifierType,
+            Identifier: request.Identifier,
+            Password: request.Password,
+            DeviceId: request.DeviceId,
+            DeviceType: (DeviceType)request.DeviceType,
+            DeviceName: request.HasDeviceName ? request.DeviceName : null,
+            AppVersion: request.HasAppVersion ? request.AppVersion : null,
+            FcmPushToken: request.HasFcmPushToken ? request.FcmPushToken : null,
+            IpAddress: ipAddress);
+
+        var result = await sender.Send(command, context.CancellationToken);
+        var tokens = result.GetValueOrThrowRpc();
+
+        return MapAuthTokens(tokens);
+    }
+
+    public override async Task<AuthTokensGrpcResponse> RefreshToken(
+        RefreshTokenGrpcRequest request,
+        ServerCallContext context)
+    {
+        var ipAddress = context.ResolveClientIpAddress(request.HasIpAddress ? request.IpAddress : null);
+
+        var command = new RefreshTokenCommand(
+            RefreshToken: request.RefreshToken,
+            IpAddress: ipAddress);
+
+        var result = await sender.Send(command, context.CancellationToken);
+        var tokens = result.GetValueOrThrowRpc();
+
+        return MapAuthTokens(tokens);
+    }
+
+    [Authorize]
+    public override async Task<LogoutGrpcResponse> Logout(
+        LogoutGrpcRequest request,
+        ServerCallContext context)
+    {
+        var userId = context.GetAuthenticatedUserId();
+        var sessionId = context.GetAuthenticatedSessionId();
+
+        var result = await sender.Send(new LogoutCommand(userId, sessionId), context.CancellationToken);
+        result.EnsureSuccess();
+
+        return new LogoutGrpcResponse { Success = true };
+    }
+
+    [Authorize]
+    public override async Task<RevokeSessionGrpcResponse> RevokeSession(
+        RevokeSessionGrpcRequest request,
+        ServerCallContext context)
+    {
+        var userId = context.GetAuthenticatedUserId();
+        var sessionId = Guid.TryParse(request.SessionId, out var parsedSessionId)
+            ? parsedSessionId
+            : Guid.Empty;
+
+        var result = await sender.Send(new RevokeSessionCommand(userId, sessionId), context.CancellationToken);
+        result.EnsureSuccess();
+
+        return new RevokeSessionGrpcResponse { Success = true };
+    }
+
+    [Authorize]
+    public override async Task<GetUserActiveSessionsGrpcResponse> GetUserActiveSessions(
+        GetUserActiveSessionsGrpcRequest request,
+        ServerCallContext context)
+    {
+        var userId = context.GetAuthenticatedUserId();
+
+        var query = new GetUserActiveSessionsQuery(
+            UserId: userId,
+            Cursor: request.HasCursor ? request.Cursor : null,
+            PageSize: request.PageSize);
+
+        var result = await sender.Send(query, context.CancellationToken);
+        var page = result.GetValueOrThrowRpc();
+
+        var response = new GetUserActiveSessionsGrpcResponse
+        {
+            HasMore = page.HasMore
+        };
+
+        if (page.NextCursor is not null)
+            response.NextCursor = page.NextCursor;
+
+        foreach (var item in page.Items)
+        {
+            var dto = new UserDeviceSessionGrpcDto
+            {
+                SessionId = item.SessionId.ToString("D"),
+                DeviceId = item.DeviceId,
+                DeviceType = (int)item.DeviceType,
+                LastActiveAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(item.LastActiveAtUtc, DateTimeKind.Utc)),
+                ExpiresAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(item.ExpiresAtUtc, DateTimeKind.Utc)),
+                CreatedAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(item.CreatedAtUtc, DateTimeKind.Utc))
+            };
+
+            if (item.DeviceName is not null)
+                dto.DeviceName = item.DeviceName;
+
+            if (item.AppVersion is not null)
+                dto.AppVersion = item.AppVersion;
+
+            if (item.IpAddress is not null)
+                dto.IpAddress = item.IpAddress;
+
+            response.Items.Add(dto);
+        }
+
+        return response;
+    }
+
+    private static AuthTokensGrpcResponse MapAuthTokens(AuthTokensDto tokens) => new()
+    {
+        UserId = tokens.UserId.ToString("D"),
+        SessionId = tokens.SessionId.ToString("D"),
+        AccessToken = tokens.AccessToken,
+        AccessTokenExpiresAtUtc = Timestamp.FromDateTime(
+            DateTime.SpecifyKind(tokens.AccessTokenExpiresAtUtc, DateTimeKind.Utc)),
+        RefreshToken = tokens.RefreshToken,
+        RefreshTokenExpiresAtUtc = Timestamp.FromDateTime(
+            DateTime.SpecifyKind(tokens.RefreshTokenExpiresAtUtc, DateTimeKind.Utc)),
+        TokenVersion = tokens.TokenVersion
+    };
 }

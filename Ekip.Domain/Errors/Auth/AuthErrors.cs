@@ -1,0 +1,94 @@
+﻿using Ekip.Domain.Results;
+
+namespace Ekip.Domain.Errors.Auth;
+
+public static class AuthErrors
+{
+    public static readonly Error InvalidCredentials = Error.Unauthorized(
+        "AUTH.INVALID_CREDENTIALS",
+        "Invalid login credentials.");
+
+    public static readonly Error AccountSuspended = Error.Forbidden(
+        "AUTH.ACCOUNT_SUSPENDED",
+        "Your account is currently suspended.");
+
+    public static readonly Error AccountBanned = Error.Forbidden(
+        "AUTH.ACCOUNT_BANNED",
+        "Your account has been permanently banned.");
+
+    public static readonly Error InvalidIdentifierType = Error.Validation(
+        "AUTH.INVALID_IDENTIFIER_TYPE",
+        "The specified login identifier type is invalid.");
+
+    public static readonly Error InvalidIdentifier = Error.Validation(
+        "AUTH.INVALID_IDENTIFIER",
+        "Login identifier is required.");
+
+    public static readonly Error InvalidDeviceId = Error.Validation(
+        "AUTH.INVALID_DEVICE_ID",
+        "Device ID is required and cannot exceed 128 characters.");
+
+    public static readonly Error InvalidDeviceType = Error.Validation(
+        "AUTH.INVALID_DEVICE_TYPE",
+        "The specified device type is invalid.");
+
+    public static readonly Error InvalidDeviceName = Error.Validation(
+        "AUTH.INVALID_DEVICE_NAME",
+        "Device name cannot exceed 150 characters.");
+
+    public static readonly Error InvalidAppVersion = Error.Validation(
+        "AUTH.INVALID_APP_VERSION",
+        "App version cannot exceed 30 characters.");
+
+    public static readonly Error InvalidPushToken = Error.Validation(
+        "AUTH.INVALID_PUSH_TOKEN",
+        "Push notification token cannot exceed 512 characters.");
+
+    public static readonly Error InvalidIpAddress = Error.Validation(
+        "AUTH.INVALID_IP_ADDRESS",
+        "IP address cannot exceed 64 characters.");
+
+    public static readonly Error InvalidRefreshToken = Error.Validation(
+        "AUTH.INVALID_REFRESH_TOKEN",
+        "Refresh token is invalid.");
+
+    public static readonly Error InvalidRevokeReason = Error.Validation(
+        "AUTH.INVALID_REVOKE_REASON",
+        "The specified revoke reason is invalid.");
+
+    public static readonly Error InvalidExpiration = Error.Validation(
+        "AUTH.INVALID_EXPIRATION",
+        "Session expiration time must be in the future.");
+
+    public static readonly Error InvalidSessionId = Error.Validation(
+        "AUTH.INVALID_SESSION_ID",
+        "SessionId is required and cannot be empty.");
+
+    public static readonly Error SessionNotFound = Error.NotFound(
+        "AUTH.SESSION_NOT_FOUND",
+        "The specified device session was not found.");
+
+    public static readonly Error SessionRevoked = Error.Unauthorized(
+        "AUTH.SESSION_REVOKED",
+        "This session has been revoked.");
+
+    public static readonly Error SessionExpired = Error.Unauthorized(
+        "AUTH.SESSION_EXPIRED",
+        "This session has expired.");
+
+    public static readonly Error TokenReuseDetected = Error.Unauthorized(
+        "AUTH.TOKEN_REUSE_DETECTED",
+        "Refresh token reuse detected. All active sessions have been revoked for security.");
+
+    public static readonly Error SessionAccessDenied = Error.Forbidden(
+        "AUTH.SESSION_ACCESS_DENIED",
+        "You do not have permission to manage this session.");
+
+    public static readonly Error InvalidPageSize = Error.Validation(
+    "AUTH.INVALID_PAGE_SIZE",
+    "Page size must be between 1 and 50.");
+
+    public static readonly Error InvalidCursor = Error.Validation(
+        "AUTH.INVALID_CURSOR",
+        "The provided pagination cursor is invalid.");
+}

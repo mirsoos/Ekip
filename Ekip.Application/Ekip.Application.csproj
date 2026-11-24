@@ -7,6 +7,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="Features\Location\Queries\GetActiveCountries\GetActiveCountriesQueryValidator.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Ekip.Domain\Ekip.Domain.csproj" />
   </ItemGroup>
 

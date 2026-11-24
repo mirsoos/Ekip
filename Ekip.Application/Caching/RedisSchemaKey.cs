@@ -10,7 +10,28 @@ public static class RedisSchemaKey
     private const string OtpResetPasswordPrefix = "ekip:otp:reset_pw:";
     private const string OnlinePresencePrefix = "ekip:presence:online:";
     private const string AiDailyQuotaPrefix = "ekip:quota:ai_daily:";
+    private const string UsedRefreshTokenPrefix = "ekip:auth:used_rt:";
+    private const string GeoPrefix = "ekip:geo:";
 
+    public static string ActiveCountries()
+        => $"{GeoPrefix}countries:active";
+
+    public static string CountryByIsoCode(string isoCode)
+        => $"{GeoPrefix}country:iso:{isoCode.Trim().ToUpperInvariant()}";
+
+    public static string ActiveProvincesByCountry(Guid countryId)
+        => $"{GeoPrefix}provinces:{countryId:N}";
+
+    public static string ActiveCitiesByProvince(Guid provinceId)
+        => $"{GeoPrefix}cities:{provinceId:N}";
+    public static string UsedRefreshToken(string refreshTokenHash)
+        => $"{UsedRefreshTokenPrefix}{refreshTokenHash}";
+
+    public static string LoginDeviceLock(Guid userId, string deviceId)
+        => $"{LockPrefix}login_device:{userId:N}:{deviceId.Trim()}";
+
+    public static string RefreshTokenLock(string refreshTokenHash)
+        => $"{LockPrefix}refresh_rt:{refreshTokenHash}";
 
     public static string SendAiMessageIdempotency(Guid userId, Guid idempotencyKey)
         => $"{IdempotencyPrefix}ai_msg:{userId:N}:{idempotencyKey:N}";

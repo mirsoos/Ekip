@@ -91,10 +91,10 @@ public abstract class IntegrationTestBase(IntegrationTestWebAppFactory factory)
             return existingCityId.Value;
 
         var nowUtc = DateTime.UtcNow;
-        var country = Country.Create("ایران", "Iran", "IR", "+98", "IRR", "Asia/Tehran", nowUtc);
-        var province = Province.Create(country.Id, "تهران", "Tehran", nowUtc);
+        var country = Country.Create("ایران", "Iran", "IR", "+98", "IRR", "Asia/Tehran", nowUtc).Value;
+        var province = Province.Create(country.Id, "تهران", "Tehran", nowUtc).Value;
         var cityCenter = GeoLocation.Create(35.6892, 51.3890).Value;
-        var city = City.Create(country.Id, province.Id, "تهران", "Tehran", cityCenter, nowUtc);
+        var city = City.Create(country.Id, province.Id, "تهران", "Tehran", cityCenter, nowUtc).Value;
 
         db.Set<Country>().Add(country);
         db.Set<Province>().Add(province);

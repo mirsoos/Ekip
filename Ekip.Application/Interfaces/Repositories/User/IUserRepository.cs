@@ -10,6 +10,10 @@ public interface IUserRepository
     Task<bool> IsPhoneNumberTakenAsync(PhoneNumber phoneNumber, CancellationToken cancellationToken = default);
     Task<bool> IsReferralCodeTakenAsync(string referralCode, CancellationToken cancellationToken = default);
     Task<Guid?> GetUserIdByReferralCodeAsync(string referralCode, CancellationToken cancellationToken = default);
+    Task<UserAccount?> GetAccountByIdAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<UserAccount?> GetAccountByUsernameAsync(Username username, CancellationToken cancellationToken = default);
+    Task<UserAccount?> GetAccountByEmailAsync(Email email, CancellationToken cancellationToken = default);
+    Task<UserAccount?> GetAccountByPhoneNumberAsync(PhoneNumber phoneNumber, CancellationToken cancellationToken = default);
     Task<UserProfile?> GetProfileByUserIdAsync(Guid userId, CancellationToken cancellationToken = default);
     void AddAccount(UserAccount account);
     void AddProfile(UserProfile profile);

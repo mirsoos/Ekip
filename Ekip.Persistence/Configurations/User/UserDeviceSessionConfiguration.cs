@@ -35,11 +35,11 @@ public sealed class UserDeviceSessionConfiguration : IEntityTypeConfiguration<Us
             .IsRequired()
             .HasMaxLength(256);
 
+        builder.Property(x => x.PreviousRefreshTokenHash)
+            .HasMaxLength(256);
+
         builder.Property(x => x.IpAddress)
             .HasMaxLength(64);
-
-        builder.Property(x => x.RevokedReason)
-            .HasMaxLength(100);
 
         builder.HasOne<UserAccount>()
             .WithMany()
@@ -49,6 +49,14 @@ public sealed class UserDeviceSessionConfiguration : IEntityTypeConfiguration<Us
         // Hardware DeviceId deduplication per user
         builder.HasIndex(x => new { x.UserId, x.DeviceId }).IsUnique();
         builder.HasIndex(x => x.RefreshTokenHash).IsUnique();
+        builder.HasIndex(x => x.PreviousRefreshTokenHash)
+            .IsUnique()
+            .HasFilter("previous_refresh_token_hash IS NOT NULL");
         builder.HasIndex(x => x.FcmPushToken).HasFilter("fcm_push_token IS NOT NULL");
+
+        // Index-backed keyset pagination for active user sessions ordered by (last_active_at_utc DESC, id DESC)
+        builder.HasIndex(x => new { x.UserId, x.LastActiveAtUtc, x.Id })
+            .IsDescending(false, true, true)
+            .HasFilter("is_revoked = false");
     }
 }

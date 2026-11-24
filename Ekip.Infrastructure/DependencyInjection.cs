@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
-
+using Ekip.Infrastructure.Security.Jwt;
 namespace Ekip.Infrastructure;
 
 public static class DependencyInjection
@@ -27,6 +27,10 @@ public static class DependencyInjection
         services.AddSingleton<IAiMemoryExtractionService, DeterministicAiMemoryExtractionService>();
         var rabbitConnectionString = configuration.GetConnectionString("rabbitmq")
             ?? throw new InvalidOperationException("Connection string 'rabbitmq' was not found.");
+
+        var jwtOptions = JwtOptions.FromConfiguration(configuration);
+        services.AddSingleton(jwtOptions);
+        services.AddSingleton<ITokenService, JwtTokenService>();
 
         services.AddMassTransit(x =>
         {

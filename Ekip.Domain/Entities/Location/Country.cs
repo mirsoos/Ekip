@@ -1,4 +1,7 @@
 ﻿using Ekip.Domain.Base;
+using Ekip.Domain.Errors.Location;
+using Ekip.Domain.Extensions;
+using Ekip.Domain.Results;
 
 namespace Ekip.Domain.Entities.Location;
 
@@ -42,7 +45,7 @@ public class Country : BaseEntity, IAggregateRoot, IAuditableEntity
         CreatedAtUtc = createdAtUtc;
     }
 
-    public static Country Create(
+    public static Result<Country> Create(
         string nativeName,
         string englishName,
         string isoCode,
@@ -53,22 +56,81 @@ public class Country : BaseEntity, IAggregateRoot, IAuditableEntity
         int displayOrder = 0,
         bool isActive = true)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(nativeName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(englishName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(isoCode);
-        ArgumentException.ThrowIfNullOrWhiteSpace(phonePrefix);
-        ArgumentException.ThrowIfNullOrWhiteSpace(currencyCode);
-        ArgumentException.ThrowIfNullOrWhiteSpace(defaultTimeZoneId);
+        if (string.IsNullOrWhiteSpace(nativeName) || nativeName.Trim().Length > 100)
+            return LocationErrors.InvalidNativeName;
+
+        if (string.IsNullOrWhiteSpace(englishName) || englishName.Trim().Length > 100)
+            return LocationErrors.InvalidEnglishName;
+
+        if (!isoCode.TryNormalizeIsoCountryCode(out var normalizedIso))
+            return LocationErrors.InvalidIsoCode;
+
+        if (!phonePrefix.TryNormalizePhonePrefix(out var normalizedPrefix))
+            return LocationErrors.InvalidPhonePrefix;
+
+        if (!currencyCode.TryNormalizeCurrencyCode(out var normalizedCurrency))
+            return LocationErrors.InvalidCurrencyCode;
+
+        if (string.IsNullOrWhiteSpace(defaultTimeZoneId) || defaultTimeZoneId.Trim().Length > 100)
+            return LocationErrors.InvalidTimeZoneId;
+
+        if (displayOrder < 0)
+            return LocationErrors.InvalidDisplayOrder;
 
         return new Country(
             nativeName.Trim(),
             englishName.Trim(),
-            isoCode.Trim().ToUpperInvariant(),
-            phonePrefix.Trim(),
-            currencyCode.Trim().ToUpperInvariant(),
+            normalizedIso,
+            normalizedPrefix,
+            normalizedCurrency,
             defaultTimeZoneId.Trim(),
             displayOrder,
             isActive,
             utcNow);
     }
+
+    public Result Update(
+        string nativeName,
+        string englishName,
+        string isoCode,
+        string phonePrefix,
+        string currencyCode,
+        string defaultTimeZoneId,
+        int displayOrder,
+        bool isActive)
+    {
+        if (string.IsNullOrWhiteSpace(nativeName) || nativeName.Trim().Length > 100)
+            return LocationErrors.InvalidNativeName;
+
+        if (string.IsNullOrWhiteSpace(englishName) || englishName.Trim().Length > 100)
+            return LocationErrors.InvalidEnglishName;
+
+        if (!isoCode.TryNormalizeIsoCountryCode(out var normalizedIso))
+            return LocationErrors.InvalidIsoCode;
+
+        if (!phonePrefix.TryNormalizePhonePrefix(out var normalizedPrefix))
+            return LocationErrors.InvalidPhonePrefix;
+
+        if (!currencyCode.TryNormalizeCurrencyCode(out var normalizedCurrency))
+            return LocationErrors.InvalidCurrencyCode;
+
+        if (string.IsNullOrWhiteSpace(defaultTimeZoneId) || defaultTimeZoneId.Trim().Length > 100)
+            return LocationErrors.InvalidTimeZoneId;
+
+        if (displayOrder < 0)
+            return LocationErrors.InvalidDisplayOrder;
+
+        NativeName = nativeName.Trim();
+        EnglishName = englishName.Trim();
+        IsoCode = normalizedIso;
+        PhonePrefix = normalizedPrefix;
+        CurrencyCode = normalizedCurrency;
+        DefaultTimeZoneId = defaultTimeZoneId.Trim();
+        DisplayOrder = displayOrder;
+        IsActive = isActive;
+
+        return Result.Success();
+    }
+
+    public void SetActiveStatus(bool isActive) => IsActive = isActive;
 }
