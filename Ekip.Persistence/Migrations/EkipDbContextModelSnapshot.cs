@@ -536,6 +536,10 @@ namespace Ekip.Persistence.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("discount_amount");
 
+                    b.Property<DateTime?>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at_utc");
+
                     b.Property<string>("FailureReason")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")
@@ -602,12 +606,20 @@ namespace Ekip.Persistence.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("wallet_amount_used");
 
+                    b.Property<Guid?>("WalletId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("wallet_id");
+
                     b.HasKey("Id")
                         .HasName("pk_payment_transaction");
 
                     b.HasIndex("AuthorityOrToken")
                         .HasDatabaseName("ix_payment_transaction_authority_or_token")
                         .HasFilter("authority_or_token IS NOT NULL");
+
+                    b.HasIndex("ExpiresAtUtc")
+                        .HasDatabaseName("ix_payment_transaction_expires_at_utc")
+                        .HasFilter("status = 1 AND expires_at_utc IS NOT NULL");
 
                     b.HasIndex("IdempotencyKey")
                         .IsUnique()
@@ -621,17 +633,21 @@ namespace Ekip.Persistence.Migrations
                         .HasDatabaseName("ix_payment_transaction_reference_id")
                         .HasFilter("reference_id IS NOT NULL");
 
-                    b.HasIndex("UserId", "CreatedAtUtc")
-                        .HasDatabaseName("ix_payment_transaction_user_id_created_at_utc");
+                    b.HasIndex("WalletId")
+                        .HasDatabaseName("ix_payment_transaction_wallet_id");
+
+                    b.HasIndex("UserId", "Id")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_payment_transaction_user_id_id");
 
                     b.ToTable("payment_transaction", (string)null);
                 });
 
             modelBuilder.Entity("Ekip.Domain.Entities.Billing.UserWallet", b =>
                 {
-                    b.Property<Guid>("UserId")
+                    b.Property<Guid>("Id")
                         .HasColumnType("uuid")
-                        .HasColumnName("user_id");
+                        .HasColumnName("id");
 
                     b.Property<decimal>("Balance")
                         .HasPrecision(18, 2)
@@ -648,6 +664,19 @@ namespace Ekip.Persistence.Migrations
                         .HasColumnType("character varying(10)")
                         .HasColumnName("currency");
 
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_default");
+
+                    b.Property<string>("Label")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("label");
+
                     b.Property<decimal>("LockedBalance")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
@@ -657,14 +686,30 @@ namespace Ekip.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at_utc");
 
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
 
-                    b.HasKey("UserId")
+                    b.HasKey("Id")
                         .HasName("pk_user_wallet");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_user_wallet_user_id")
+                        .HasFilter("is_default = true");
+
+                    b.HasIndex("UserId", "Currency")
+                        .IsUnique()
+                        .HasDatabaseName("ix_user_wallet_user_id_currency");
+
+                    b.HasIndex("UserId", "IsActive")
+                        .HasDatabaseName("ix_user_wallet_user_id_is_active");
 
                     b.ToTable("user_wallet", (string)null);
                 });
@@ -716,6 +761,10 @@ namespace Ekip.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
+                    b.Property<Guid>("WalletId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("wallet_id");
+
                     b.HasKey("Id")
                         .HasName("pk_wallet_ledger");
 
@@ -725,6 +774,10 @@ namespace Ekip.Persistence.Migrations
 
                     b.HasIndex("UserId", "CreatedAtUtc")
                         .HasDatabaseName("ix_wallet_ledger_user_id_created_at_utc");
+
+                    b.HasIndex("WalletId", "Id")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_wallet_ledger_wallet_id_id");
 
                     b.ToTable("wallet_ledger", (string)null);
                 });
@@ -3302,13 +3355,19 @@ namespace Ekip.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_payment_transaction_user_account_user_id");
+
+                    b.HasOne("Ekip.Domain.Entities.Billing.UserWallet", null)
+                        .WithMany()
+                        .HasForeignKey("WalletId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_payment_transaction_user_wallet_wallet_id");
                 });
 
             modelBuilder.Entity("Ekip.Domain.Entities.Billing.UserWallet", b =>
                 {
                     b.HasOne("Ekip.Domain.Entities.User.UserAccount", null)
-                        .WithOne()
-                        .HasForeignKey("Ekip.Domain.Entities.Billing.UserWallet", "UserId")
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_user_wallet_user_account_user_id");
@@ -3322,6 +3381,13 @@ namespace Ekip.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_wallet_ledger_user_account_user_id");
+
+                    b.HasOne("Ekip.Domain.Entities.Billing.UserWallet", null)
+                        .WithMany()
+                        .HasForeignKey("WalletId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_wallet_ledger_user_wallet_wallet_id");
                 });
 
             modelBuilder.Entity("Ekip.Domain.Entities.Configuration.SystemSetting", b =>

@@ -1,5 +1,6 @@
 ﻿using Ekip.Application.Interfaces;
 using Ekip.Application.Interfaces.Queries.AI;
+using Ekip.Application.Interfaces.Queries.Billing;
 using Ekip.Application.Interfaces.Queries.Discount;
 using Ekip.Application.Interfaces.Queries.Ekip;
 using Ekip.Application.Interfaces.Queries.Gamification;
@@ -9,6 +10,7 @@ using Ekip.Application.Interfaces.Queries.Notification;
 using Ekip.Application.Interfaces.Queries.Support;
 using Ekip.Application.Interfaces.Queries.User;
 using Ekip.Application.Interfaces.Repositories.AI;
+using Ekip.Application.Interfaces.Repositories.Billing;
 using Ekip.Application.Interfaces.Repositories.Discount;
 using Ekip.Application.Interfaces.Repositories.Ekip;
 using Ekip.Application.Interfaces.Repositories.EkipApplication;
@@ -24,6 +26,7 @@ using Ekip.Application.Interfaces.Repositories.User;
 using Ekip.Persistence.Context;
 using Ekip.Persistence.Interceptors;
 using Ekip.Persistence.Queries.AI;
+using Ekip.Persistence.Queries.Billing;
 using Ekip.Persistence.Queries.Discount;
 using Ekip.Persistence.Queries.Ekip;
 using Ekip.Persistence.Queries.Gamification;
@@ -34,6 +37,7 @@ using Ekip.Persistence.Queries.Support;
 using Ekip.Persistence.Queries.User;
 using Ekip.Persistence.Repositories;
 using Ekip.Persistence.Repositories.AI;
+using Ekip.Persistence.Repositories.Billing;
 using Ekip.Persistence.Repositories.Discount;
 using Ekip.Persistence.Repositories.Ekip;
 using Ekip.Persistence.Repositories.EkipApplication;
@@ -109,6 +113,7 @@ public static class DependencyInjection
         services.AddScoped<ITicketQueries, TicketQueries>();
         services.AddScoped<IPromoCodeQueries, PromoCodeQueries>();
         services.AddScoped<IMessagingQueries, MessagingQueries>();
+        services.AddScoped<IBillingQueries, BillingQueries>();
         services.AddScoped<INotificationQueries, NotificationQueries>();
         services.AddScoped<IGamificationQueries, GamificationQueries>();
         services.AddScoped<IEkipRepository, EkipRepository>();
@@ -130,6 +135,7 @@ public static class DependencyInjection
         services.AddScoped<IUserDeviceSessionQueries, UserDeviceSessionQueries>();
         services.AddScoped<ILocationRepository, LocationRepository>();
         services.AddScoped<ILocationQueries, LocationQueries>();
+        services.AddScoped<IBillingRepository, BillingRepository>();
 
         return services;
     }

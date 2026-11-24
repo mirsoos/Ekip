@@ -30,5 +30,7 @@ public enum NotificationType
     AbuseReportStatusUpdated,         // مشخص شدن نتیجه گزارش تخلف ثبت‌شده
     SystemBroadcast,                   // اطلاعیه سراسری مدیریت سیستم
     NewDeviceLogin,
-    SecurityAlert
+    SecurityAlert,
+    PaymentSucceeded,
+    PaymentRefunded
 }

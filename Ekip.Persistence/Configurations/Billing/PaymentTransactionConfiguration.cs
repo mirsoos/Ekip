@@ -60,6 +60,11 @@ public sealed class PaymentTransactionConfiguration : IEntityTypeConfiguration<P
             .HasForeignKey(x => x.UserId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasOne<UserWallet>()
+            .WithMany()
+            .HasForeignKey(x => x.WalletId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne<PromoCode>()
             .WithMany()
             .HasForeignKey(x => x.PromoCodeId)
@@ -68,6 +73,10 @@ public sealed class PaymentTransactionConfiguration : IEntityTypeConfiguration<P
         builder.HasIndex(x => x.IdempotencyKey).IsUnique();
         builder.HasIndex(x => x.AuthorityOrToken).HasFilter("authority_or_token IS NOT NULL");
         builder.HasIndex(x => x.ReferenceId).IsUnique().HasFilter("reference_id IS NOT NULL");
-        builder.HasIndex(x => new { x.UserId, x.CreatedAtUtc });
+        builder.HasIndex(x => new { x.UserId, x.Id }).IsDescending(false, true);
+
+        // Partial index specifically for ultra-fast pending payment expiration sweeps
+        builder.HasIndex(x => x.ExpiresAtUtc)
+            .HasFilter("status = 1 AND expires_at_utc IS NOT NULL");
     }
 }

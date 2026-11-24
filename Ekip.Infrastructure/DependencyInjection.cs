@@ -1,7 +1,9 @@
 ﻿using Ekip.Application.Interfaces;
 using Ekip.Infrastructure.AI;
+using Ekip.Infrastructure.Billing;
 using Ekip.Infrastructure.Caching;
 using Ekip.Infrastructure.Caching.Redis;
+using Ekip.Infrastructure.Security.Jwt;
 using Ekip.Infrastructure.Security.Password;
 using Ekip.Infrastructure.Security.ReferralCode;
 using Ekip.Persistence.Context;
@@ -10,7 +12,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
-using Ekip.Infrastructure.Security.Jwt;
 namespace Ekip.Infrastructure;
 
 public static class DependencyInjection
@@ -25,6 +26,7 @@ public static class DependencyInjection
         services.AddSingleton<IReferralCodeGenerator, ReferralCodeGenerator>();
         services.AddSingleton<IAiCompanionService, DeterministicAiCompanionService>();
         services.AddSingleton<IAiMemoryExtractionService, DeterministicAiMemoryExtractionService>();
+        services.AddSingleton<IPaymentGatewayService, DeterministicPaymentGatewayService>();
         var rabbitConnectionString = configuration.GetConnectionString("rabbitmq")
             ?? throw new InvalidOperationException("Connection string 'rabbitmq' was not found.");
 

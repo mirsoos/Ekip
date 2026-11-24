@@ -1,6 +1,7 @@
 using Ekip.Api.gRPC;
 using Ekip.Api.gRPC.Services;
 using Ekip.Api.Middlewares;
+using Ekip.Api.Options;
 using Ekip.Application;
 using Ekip.Infrastructure;
 using Ekip.Infrastructure.Security.Jwt;
@@ -9,9 +10,9 @@ using Ekip.Persistence.Context;
 using Ekip.ServiceDefaults;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
-using Microsoft.IdentityModel.JsonWebTokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -30,6 +31,9 @@ builder.AddRedisClient("redis");
 builder.Services.AddInfrastructureServices(builder.Configuration);
 
 var jwtOptions = JwtOptions.FromConfiguration(builder.Configuration);
+
+var billingOptions = BillingOptions.FromConfiguration(builder.Configuration);
+builder.Services.AddSingleton(billingOptions);
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -94,6 +98,7 @@ app.MapGrpcService<ModerationGrpcService>();
 app.MapGrpcService<SupportGrpcService>();
 app.MapGrpcService<AiGrpcService>();
 app.MapGrpcService<LocationGrpcService>();
+app.MapGrpcService<BillingGrpcService>();
 app.MapControllers();
 
 app.Run();

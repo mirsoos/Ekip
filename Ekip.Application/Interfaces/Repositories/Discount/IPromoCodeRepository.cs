@@ -13,4 +13,8 @@ public interface IPromoCodeRepository
         Guid userId,
         DateTime utcNow,
         CancellationToken cancellationToken = default);
+    Task<bool> ReleaseAtomicallyAsync(
+        Guid promoCodeId,
+        DateTime utcNow,
+        CancellationToken cancellationToken = default);
 }

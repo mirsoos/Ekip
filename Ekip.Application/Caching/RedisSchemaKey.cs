@@ -13,6 +13,19 @@ public static class RedisSchemaKey
     private const string UsedRefreshTokenPrefix = "ekip:auth:used_rt:";
     private const string GeoPrefix = "ekip:geo:";
 
+
+    public static string InitiatePaymentIdempotency(Guid userId, Guid idempotencyKey)
+        => $"{IdempotencyPrefix}init_payment:{userId:N}:{idempotencyKey:N}";
+
+    public static string InitiatePaymentLock(Guid userId, Guid idempotencyKey)
+        => $"{LockPrefix}init_payment:{userId:N}:{idempotencyKey:N}";
+
+    public static string CreateWalletLock(Guid userId, string currency)
+        => $"{LockPrefix}create_wallet:{userId:N}:{currency.Trim().ToUpperInvariant()}";
+
+    public static string VerifyPaymentLock(string authorityOrToken)
+        => $"{LockPrefix}verify_payment:{authorityOrToken.Trim()}";
+
     public static string ActiveCountries()
         => $"{GeoPrefix}countries:active";
 

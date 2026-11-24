@@ -1,0 +1,193 @@
+syntax = "proto3";
+
+option csharp_namespace = "Ekip.Api.Grpc.Billing";
+
+package ekip.billing.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service BillingGrpc {
+  // Authenticated User Wallet RPCs
+  rpc CreateWallet (CreateWalletGrpcRequest) returns (CreateWalletGrpcResponse);
+  rpc UpdateWalletSettings (UpdateWalletSettingsGrpcRequest) returns (BillingOperationGrpcResponse);
+  rpc DeactivateWallet (WalletIdGrpcRequest) returns (BillingOperationGrpcResponse);
+  rpc ActivateWallet (WalletIdGrpcRequest) returns (BillingOperationGrpcResponse);
+  rpc GetMyWallets (GetMyWalletsGrpcRequest) returns (GetMyWalletsGrpcResponse);
+  rpc GetWalletLedger (GetWalletLedgerGrpcRequest) returns (GetWalletLedgerGrpcResponse);
+
+  // Authenticated User Payment RPCs
+  rpc InitiatePayment (InitiatePaymentGrpcRequest) returns (InitiatePaymentGrpcResponse);
+  rpc VerifyPayment (VerifyPaymentGrpcRequest) returns (VerifyPaymentGrpcResponse);
+  rpc GetMyPaymentHistory (GetMyPaymentHistoryGrpcRequest) returns (GetMyPaymentHistoryGrpcResponse);
+
+  // Admin Management RPCs
+  rpc AdminAdjustWallet (AdminAdjustWalletGrpcRequest) returns (AdminAdjustWalletGrpcResponse);
+  rpc RefundPayment (RefundPaymentGrpcRequest) returns (RefundPaymentGrpcResponse);
+}
+
+message CreateWalletGrpcRequest {
+  string currency = 1;
+  optional string label = 2;
+  bool is_default = 3;
+}
+
+message CreateWalletGrpcResponse {
+  string wallet_id = 1;
+}
+
+message UpdateWalletSettingsGrpcRequest {
+  string wallet_id = 1;
+  optional string label = 2;
+  bool is_default = 3;
+}
+
+message WalletIdGrpcRequest {
+  string wallet_id = 1;
+}
+
+message BillingOperationGrpcResponse {
+  bool success = 1;
+}
+
+message GetMyWalletsGrpcRequest {
+  bool include_inactive = 1;
+}
+
+message UserWalletGrpcDto {
+  string wallet_id = 1;
+  string user_id = 2;
+  string currency = 3;
+  optional string label = 4;
+  bool is_default = 5;
+  bool is_active = 6;
+  double balance = 7;
+  double locked_balance = 8;
+  double available_balance = 9;
+  google.protobuf.Timestamp created_at_utc = 10;
+  optional google.protobuf.Timestamp updated_at_utc = 11;
+}
+
+message GetMyWalletsGrpcResponse {
+  repeated UserWalletGrpcDto items = 1;
+}
+
+message GetWalletLedgerGrpcRequest {
+  string wallet_id = 1;
+  optional string cursor = 2;
+  int32 page_size = 3;
+}
+
+message WalletLedgerItemGrpcDto {
+  string id = 1;
+  string wallet_id = 2;
+  int32 type = 3;
+  double amount_delta = 4;
+  double balance_after = 5;
+  string currency = 6;
+  optional string reference_entity_id = 7;
+  optional string description = 8;
+  google.protobuf.Timestamp created_at_utc = 9;
+}
+
+message GetWalletLedgerGrpcResponse {
+  repeated WalletLedgerItemGrpcDto items = 1;
+  optional string next_cursor = 2;
+  bool has_more = 3;
+}
+
+message InitiatePaymentGrpcRequest {
+  string idempotency_key = 1;
+  int32 purpose = 2;
+  string reference_entity_id = 3;
+  int32 gateway = 4;
+  optional string wallet_id = 5;
+  optional double top_up_amount = 6;
+  optional string promo_code = 7;
+  bool use_wallet_balance = 8;
+  optional double requested_wallet_amount = 9;
+}
+
+message InitiatePaymentGrpcResponse {
+  string payment_id = 1;
+  int32 status = 2;
+  int32 gateway = 3;
+  double base_amount = 4;
+  double discount_amount = 5;
+  double wallet_amount_used = 6;
+  double gateway_payable_amount = 7;
+  string currency = 8;
+  optional string authority_or_token = 9;
+  optional string payment_url = 10;
+  optional google.protobuf.Timestamp expires_at_utc = 11;
+}
+
+message VerifyPaymentGrpcRequest {
+  string authority_or_token = 1;
+  bool is_gateway_status_ok = 2;
+}
+
+message VerifyPaymentGrpcResponse {
+  string payment_id = 1;
+  int32 status = 2;
+  optional string reference_id = 3;
+  optional string failure_reason = 4;
+  optional google.protobuf.Timestamp paid_at_utc = 5;
+}
+
+message GetMyPaymentHistoryGrpcRequest {
+  optional int32 status = 1;
+  optional string cursor = 2;
+  int32 page_size = 3;
+}
+
+message PaymentTransactionGrpcDto {
+  string payment_id = 1;
+  string user_id = 2;
+  optional string wallet_id = 3;
+  int32 purpose = 4;
+  string reference_entity_id = 5;
+  optional string promo_code_id = 6;
+  double base_amount = 7;
+  double discount_amount = 8;
+  double wallet_amount_used = 9;
+  double gateway_payable_amount = 10;
+  string currency = 11;
+  int32 gateway = 12;
+  optional string authority_or_token = 13;
+  optional string reference_id = 14;
+  int32 status = 15;
+  optional string failure_reason = 16;
+  optional google.protobuf.Timestamp expires_at_utc = 17;
+  optional google.protobuf.Timestamp paid_at_utc = 18;
+  optional google.protobuf.Timestamp refunded_at_utc = 19;
+  google.protobuf.Timestamp created_at_utc = 20;
+}
+
+message GetMyPaymentHistoryGrpcResponse {
+  repeated PaymentTransactionGrpcDto items = 1;
+  optional string next_cursor = 2;
+  bool has_more = 3;
+}
+
+message AdminAdjustWalletGrpcRequest {
+  string idempotency_key = 1;
+  string admin_id = 2;
+  string wallet_id = 3;
+  double amount_delta = 4;
+  string description = 5;
+}
+
+message AdminAdjustWalletGrpcResponse {
+  double balance_after = 1;
+}
+
+message RefundPaymentGrpcRequest {
+  string idempotency_key = 1;
+  string admin_id = 2;
+  string payment_id = 3;
+  optional string description = 4;
+}
+
+message RefundPaymentGrpcResponse {
+  double refunded_amount = 1;
+}

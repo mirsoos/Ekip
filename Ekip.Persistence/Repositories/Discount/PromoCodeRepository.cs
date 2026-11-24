@@ -52,4 +52,19 @@ internal sealed class PromoCodeRepository(EkipDbContext dbContext) : IPromoCodeR
 
         return affectedRows == 1;
     }
+
+    public async Task<bool> ReleaseAtomicallyAsync(
+        Guid promoCodeId,
+        DateTime utcNow,
+        CancellationToken cancellationToken = default)
+    {
+        var affectedRows = await dbContext.Set<PromoCode>()
+            .Where(p => p.Id == promoCodeId && p.UsedCount > 0)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(p => p.UsedCount, p => p.UsedCount - 1)
+                .SetProperty(p => p.UpdatedAtUtc, utcNow),
+                cancellationToken);
+
+        return affectedRows == 1;
+    }
 }

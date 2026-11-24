@@ -32,12 +32,18 @@ public sealed class WalletLedgerConfiguration : IEntityTypeConfiguration<WalletL
         builder.Property(x => x.Description)
             .HasMaxLength(500);
 
+        builder.HasOne<UserWallet>()
+            .WithMany()
+            .HasForeignKey(x => x.WalletId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne<UserAccount>()
             .WithMany()
             .HasForeignKey(x => x.UserId)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(x => x.IdempotencyKey).IsUnique();
+        builder.HasIndex(x => new { x.WalletId, x.Id }).IsDescending(false, true);
         builder.HasIndex(x => new { x.UserId, x.CreatedAtUtc });
     }
 }
