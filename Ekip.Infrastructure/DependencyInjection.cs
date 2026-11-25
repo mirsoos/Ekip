@@ -6,6 +6,7 @@ using Ekip.Infrastructure.Caching.Redis;
 using Ekip.Infrastructure.Security.Jwt;
 using Ekip.Infrastructure.Security.Password;
 using Ekip.Infrastructure.Security.ReferralCode;
+using Ekip.Infrastructure.Security.Totp;
 using Ekip.Persistence.Context;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
@@ -33,6 +34,11 @@ public static class DependencyInjection
         var jwtOptions = JwtOptions.FromConfiguration(configuration);
         services.AddSingleton(jwtOptions);
         services.AddSingleton<ITokenService, JwtTokenService>();
+
+        var adminJwtOptions = AdminJwtOptions.FromConfiguration(configuration);
+        services.AddSingleton(adminJwtOptions);
+        services.AddSingleton<IAdminTokenService, AdminJwtTokenService>();
+        services.AddSingleton<ITotpService, Rfc6238TotpService>();
 
         services.AddMassTransit(x =>
         {

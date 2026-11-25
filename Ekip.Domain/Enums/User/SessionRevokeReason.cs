@@ -1,11 +1,11 @@
-﻿namespace Ekip.Domain.Enums.User
+﻿namespace Ekip.Domain.Enums.User;
+
+public enum SessionRevokeReason
 {
-    public enum SessionRevokeReason
-    {
-        UserLogout = 1,
-        UserRevokedSession,
-        TokenReuseDetected,
-        AdminBan,
-        PasswordChanged
-    }
+    UserLogout,
+    UserRevokedSession,
+    TokenReuseDetected,
+    AdminBan,
+    PasswordChanged,
+    IpMismatch
 }

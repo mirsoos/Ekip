@@ -1,0 +1,85 @@
+syntax = "proto3";
+
+option csharp_namespace = "Ekip.Api.Grpc.Configuration";
+
+package ekip.configuration.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service ConfigurationGrpc {
+  // Public Client RPCs (Mobile/Web startup & feature flags)
+  rpc GetPublicSettings (GetPublicSettingsGrpcRequest) returns (GetPublicSettingsGrpcResponse);
+  rpc GetPublicSettingByKey (GetPublicSettingByKeyGrpcRequest) returns (PublicSettingGrpcDto);
+
+  // Admin Read RPC (AdminOnly Policy)
+  rpc GetAllSettings (GetAllSettingsGrpcRequest) returns (GetAllSettingsGrpcResponse);
+
+  // SuperAdmin Write RPCs (SuperAdminOnly Policy)
+  rpc UpsertSystemSetting (UpsertSystemSettingGrpcRequest) returns (UpsertSystemSettingGrpcResponse);
+  rpc DeleteSystemSetting (DeleteSystemSettingGrpcRequest) returns (ConfigurationOperationGrpcResponse);
+}
+
+message GetPublicSettingsGrpcRequest {
+}
+
+message GetPublicSettingByKeyGrpcRequest {
+  string key = 1;
+}
+
+message PublicSettingGrpcDto {
+  string key = 1;
+  string value_json = 2;
+  optional google.protobuf.Timestamp updated_at_utc = 3;
+  google.protobuf.Timestamp created_at_utc = 4;
+}
+
+message GetPublicSettingsGrpcResponse {
+  repeated PublicSettingGrpcDto items = 1;
+}
+
+message GetAllSettingsGrpcRequest {
+  optional string key_prefix = 1;
+  optional bool is_public = 2;
+  optional string cursor = 3;
+  int32 page_size = 4;
+}
+
+message SystemSettingGrpcDto {
+  string id = 1;
+  string key = 2;
+  string value_json = 3;
+  string description = 4;
+  bool is_public = 5;
+  string created_by_admin_id = 6;
+  optional string updated_by_admin_id = 7;
+  google.protobuf.Timestamp created_at_utc = 8;
+  optional google.protobuf.Timestamp updated_at_utc = 9;
+}
+
+message GetAllSettingsGrpcResponse {
+  repeated SystemSettingGrpcDto items = 1;
+  optional string next_cursor = 2;
+  bool has_more = 3;
+}
+
+message UpsertSystemSettingGrpcRequest {
+  string key = 1;
+  string value_json = 2;
+  string description = 3;
+  bool is_public = 4;
+  optional string ip_address = 5;
+}
+
+message UpsertSystemSettingGrpcResponse {
+  string setting_id = 1;
+}
+
+message DeleteSystemSettingGrpcRequest {
+  string key = 1;
+  optional string reason = 2;
+  optional string ip_address = 3;
+}
+
+message ConfigurationOperationGrpcResponse {
+  bool success = 1;
+}

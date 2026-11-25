@@ -19,6 +19,9 @@ public sealed class AdminSessionConfiguration : IEntityTypeConfiguration<AdminSe
             .IsRequired()
             .HasMaxLength(256);
 
+        builder.Property(x => x.PreviousRefreshTokenHash)
+            .HasMaxLength(256);
+
         builder.Property(x => x.IpAddress)
             .IsRequired()
             .HasMaxLength(64);
@@ -32,6 +35,9 @@ public sealed class AdminSessionConfiguration : IEntityTypeConfiguration<AdminSe
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasIndex(x => x.RefreshTokenHash).IsUnique();
+        builder.HasIndex(x => x.PreviousRefreshTokenHash)
+            .IsUnique()
+            .HasFilter("previous_refresh_token_hash IS NOT NULL");
         builder.HasIndex(x => new { x.AdminId, x.IsRevoked });
     }
 }

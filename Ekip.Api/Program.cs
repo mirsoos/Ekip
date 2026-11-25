@@ -1,8 +1,10 @@
+using System.Text;
 using Ekip.Api.gRPC;
 using Ekip.Api.gRPC.Services;
 using Ekip.Api.Middlewares;
 using Ekip.Api.Options;
 using Ekip.Application;
+using Ekip.Domain.Enums.Admin;
 using Ekip.Infrastructure;
 using Ekip.Infrastructure.Security.Jwt;
 using Ekip.Persistence;
@@ -12,7 +14,6 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
-using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -31,7 +32,7 @@ builder.AddRedisClient("redis");
 builder.Services.AddInfrastructureServices(builder.Configuration);
 
 var jwtOptions = JwtOptions.FromConfiguration(builder.Configuration);
-
+var adminJwtOptions = AdminJwtOptions.FromConfiguration(builder.Configuration);
 var billingOptions = BillingOptions.FromConfiguration(builder.Configuration);
 builder.Services.AddSingleton(billingOptions);
 
@@ -52,9 +53,39 @@ builder.Services
             ClockSkew = TimeSpan.Zero,
             NameClaimType = JwtRegisteredClaimNames.Sub
         };
+    })
+    .AddJwtBearer(AdminAuthConstants.AuthenticationScheme, options =>
+    {
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = adminJwtOptions.Issuer,
+            ValidateAudience = true,
+            ValidAudience = adminJwtOptions.Audience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(adminJwtOptions.SigningKey)),
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.Zero,
+            NameClaimType = JwtRegisteredClaimNames.Sub,
+            RoleClaimType = AdminAuthConstants.RoleClaim
+        };
     });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(AdminAuthConstants.AdminOnlyPolicy, policy =>
+    {
+        policy.AddAuthenticationSchemes(AdminAuthConstants.AuthenticationScheme);
+        policy.RequireAuthenticatedUser();
+        policy.RequireClaim(AdminAuthConstants.ActorTypeClaim, AdminAuthConstants.AdminActorTypeValue);
+    })
+    .AddPolicy(AdminAuthConstants.SuperAdminOnlyPolicy, policy =>
+    {
+        policy.AddAuthenticationSchemes(AdminAuthConstants.AuthenticationScheme);
+        policy.RequireAuthenticatedUser();
+        policy.RequireClaim(AdminAuthConstants.ActorTypeClaim, AdminAuthConstants.AdminActorTypeValue);
+        policy.RequireRole(nameof(AdminRole.SuperAdmin));
+    });
 
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
@@ -99,6 +130,8 @@ app.MapGrpcService<SupportGrpcService>();
 app.MapGrpcService<AiGrpcService>();
 app.MapGrpcService<LocationGrpcService>();
 app.MapGrpcService<BillingGrpcService>();
+app.MapGrpcService<AdminGrpcService>();
+app.MapGrpcService<ConfigurationGrpcService>();
 app.MapControllers();
 
 app.Run();

@@ -463,6 +463,11 @@ namespace Ekip.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_revoked");
 
+                    b.Property<string>("PreviousRefreshTokenHash")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("previous_refresh_token_hash");
+
                     b.Property<string>("RefreshTokenHash")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -472,6 +477,10 @@ namespace Ekip.Persistence.Migrations
                     b.Property<DateTime?>("RevokedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("revoked_at_utc");
+
+                    b.Property<int?>("RevokedReason")
+                        .HasColumnType("integer")
+                        .HasColumnName("revoked_reason");
 
                     b.Property<int>("TokenVersion")
                         .HasColumnType("integer")
@@ -494,6 +503,11 @@ namespace Ekip.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_admin_session");
+
+                    b.HasIndex("PreviousRefreshTokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_admin_session_previous_refresh_token_hash")
+                        .HasFilter("previous_refresh_token_hash IS NOT NULL");
 
                     b.HasIndex("RefreshTokenHash")
                         .IsUnique()

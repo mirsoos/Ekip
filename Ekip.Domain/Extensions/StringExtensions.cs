@@ -11,6 +11,9 @@ public static partial class StringExtensions
     private static readonly SearchValues<char> AllowedPromoCodeChars =
         SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-");
 
+    private static readonly SearchValues<char> AllowedSettingKeyChars =
+        SearchValues.Create("abcdefghijklmnopqrstuvwxyz0123456789._-");
+
     private static readonly SearchValues<char> UpperAsciiLetters =
         SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
 
@@ -135,6 +138,30 @@ public static partial class StringExtensions
         var candidate = value.Trim();
         var span = candidate.AsSpan();
         if (span.Length is < 2 or > 10 || span[0] != '+' || span[1..].ContainsAnyExcept(AsciiDigits))
+        {
+            normalized = null;
+            return false;
+        }
+
+        normalized = candidate;
+        return true;
+    }
+
+    public static bool TryNormalizeSettingKey(
+        this string? value,
+        [NotNullWhen(true)] out string? normalized)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            normalized = null;
+            return false;
+        }
+
+        var candidate = value.Trim().ToLowerInvariant();
+        if (candidate.Length is < 3 or > 150 ||
+            candidate.AsSpan().ContainsAnyExcept(AllowedSettingKeyChars) ||
+            candidate[0] == '.' ||
+            candidate[^1] == '.')
         {
             normalized = null;
             return false;

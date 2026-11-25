@@ -12,7 +12,23 @@ public static class RedisSchemaKey
     private const string AiDailyQuotaPrefix = "ekip:quota:ai_daily:";
     private const string UsedRefreshTokenPrefix = "ekip:auth:used_rt:";
     private const string GeoPrefix = "ekip:geo:";
+    private const string AdminUsedRefreshTokenPrefix = "ekip:admin:used_rt:";
+    private const string ConfigPrefix = "ekip:config:";
 
+    public static string PublicSystemSettings()
+        => $"{ConfigPrefix}public:all";
+
+    public static string PublicSystemSetting(string key)
+        => $"{ConfigPrefix}public:key:{key.Trim().ToLowerInvariant()}";
+
+    public static string UpsertSystemSettingLock(string key)
+        => $"{LockPrefix}upsert_setting:{key.Trim().ToLowerInvariant()}";
+
+    public static string AdminUsedRefreshToken(string refreshTokenHash)
+        => $"{AdminUsedRefreshTokenPrefix}{refreshTokenHash}";
+
+    public static string AdminRefreshTokenLock(string refreshTokenHash)
+        => $"{LockPrefix}admin_refresh_rt:{refreshTokenHash}";
 
     public static string InitiatePaymentIdempotency(Guid userId, Guid idempotencyKey)
         => $"{IdempotencyPrefix}init_payment:{userId:N}:{idempotencyKey:N}";

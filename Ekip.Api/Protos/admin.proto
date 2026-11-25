@@ -1,0 +1,166 @@
+syntax = "proto3";
+
+option csharp_namespace = "Ekip.Api.Grpc.Admin";
+
+package ekip.admin.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service AdminGrpc {
+  // Public Admin Auth RPCs
+  rpc AdminLogin (AdminLoginGrpcRequest) returns (AdminAuthTokensGrpcResponse);
+  rpc AdminRefreshToken (AdminRefreshTokenGrpcRequest) returns (AdminAuthTokensGrpcResponse);
+
+  // Authenticated Admin RPCs (AdminOnly Policy)
+  rpc AdminLogout (AdminLogoutGrpcRequest) returns (AdminOperationGrpcResponse);
+  rpc SetupAdminTwoFactor (SetupAdminTwoFactorGrpcRequest) returns (SetupAdminTwoFactorGrpcResponse);
+  rpc ActivateAdminTwoFactor (ActivateAdminTwoFactorGrpcRequest) returns (AdminOperationGrpcResponse);
+  rpc GetCurrentAdminProfile (GetCurrentAdminProfileGrpcRequest) returns (AdminAccountGrpcDto);
+  rpc ChangeUserAccountStatus (ChangeUserAccountStatusGrpcRequest) returns (AdminOperationGrpcResponse);
+  rpc GetAdminAuditLogs (GetAdminAuditLogsGrpcRequest) returns (GetAdminAuditLogsGrpcResponse);
+
+  // SuperAdmin Only RPCs (SuperAdminOnly Policy)
+  rpc CreateAdminAccount (CreateAdminAccountGrpcRequest) returns (CreateAdminAccountGrpcResponse);
+  rpc UpdateAdminAccess (UpdateAdminAccessGrpcRequest) returns (AdminOperationGrpcResponse);
+  rpc DeactivateAdminAccount (DeactivateAdminAccountGrpcRequest) returns (AdminOperationGrpcResponse);
+  rpc RevokeAllAdminSessions (RevokeAllAdminSessionsGrpcRequest) returns (RevokeAllAdminSessionsGrpcResponse);
+}
+
+message AdminLoginGrpcRequest {
+  string user_name = 1;
+  string password = 2;
+  optional string totp_code = 3;
+  optional string ip_address = 4;
+  optional string user_agent = 5;
+}
+
+message AdminRefreshTokenGrpcRequest {
+  string refresh_token = 1;
+  optional string ip_address = 2;
+}
+
+message AdminAuthTokensGrpcResponse {
+  string admin_id = 1;
+  string session_id = 2;
+  int32 role = 3;
+  string access_token = 4;
+  google.protobuf.Timestamp access_token_expires_at_utc = 5;
+  string refresh_token = 6;
+  google.protobuf.Timestamp refresh_token_expires_at_utc = 7;
+  int32 token_version = 8;
+  bool requires_two_factor_setup = 9;
+}
+
+message AdminLogoutGrpcRequest {
+}
+
+message AdminOperationGrpcResponse {
+  bool success = 1;
+}
+
+message SetupAdminTwoFactorGrpcRequest {
+}
+
+message SetupAdminTwoFactorGrpcResponse {
+  string totp_secret = 1;
+  string otp_auth_uri = 2;
+}
+
+message ActivateAdminTwoFactorGrpcRequest {
+  string totp_code = 1;
+}
+
+message GetCurrentAdminProfileGrpcRequest {
+}
+
+message AdminAccountGrpcDto {
+  string admin_id = 1;
+  string user_name = 2;
+  string email = 3;
+  string first_name = 4;
+  string last_name = 5;
+  int32 role = 6;
+  bool is_two_factor_activated = 7;
+  bool is_active = 8;
+  optional google.protobuf.Timestamp last_login_at_utc = 9;
+  repeated string allowed_ips = 10;
+  repeated string permissions = 11;
+  google.protobuf.Timestamp created_at_utc = 12;
+}
+
+message CreateAdminAccountGrpcRequest {
+  string user_name = 1;
+  string email = 2;
+  string first_name = 3;
+  string last_name = 4;
+  string password = 5;
+  int32 role = 6;
+  repeated string allowed_ips = 7;
+  repeated string permissions = 8;
+  optional string ip_address = 9;
+}
+
+message CreateAdminAccountGrpcResponse {
+  string admin_id = 1;
+}
+
+message UpdateAdminAccessGrpcRequest {
+  string target_admin_id = 1;
+  int32 role = 2;
+  repeated string allowed_ips = 3;
+  repeated string permissions = 4;
+  bool is_active = 5;
+  optional string reason = 6;
+  optional string ip_address = 7;
+}
+
+message DeactivateAdminAccountGrpcRequest {
+  string target_admin_id = 1;
+  optional string reason = 2;
+  optional string ip_address = 3;
+}
+
+message RevokeAllAdminSessionsGrpcRequest {
+  string target_admin_id = 1;
+  optional string reason = 2;
+  optional string ip_address = 3;
+}
+
+message RevokeAllAdminSessionsGrpcResponse {
+  int32 revoked_count = 1;
+}
+
+message ChangeUserAccountStatusGrpcRequest {
+  string target_user_id = 1;
+  int32 new_status = 2;
+  optional string reason = 3;
+  optional string ip_address = 4;
+}
+
+message GetAdminAuditLogsGrpcRequest {
+  optional string admin_id = 1;
+  optional int32 action_type = 2;
+  optional string target_entity = 3;
+  optional string cursor = 4;
+  int32 page_size = 5;
+}
+
+message AdminAuditLogItemGrpcDto {
+  string id = 1;
+  string admin_id = 2;
+  string admin_user_name = 3;
+  int32 action_type = 4;
+  string target_entity = 5;
+  string target_id = 6;
+  optional string old_value_json = 7;
+  string new_value_json = 8;
+  optional string reason = 9;
+  string admin_ip_address = 10;
+  google.protobuf.Timestamp created_at_utc = 11;
+}
+
+message GetAdminAuditLogsGrpcResponse {
+  repeated AdminAuditLogItemGrpcDto items = 1;
+  optional string next_cursor = 2;
+  bool has_more = 3;
+}
