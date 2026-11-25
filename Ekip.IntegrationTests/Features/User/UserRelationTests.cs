@@ -22,51 +22,50 @@ public sealed class UserRelationTests(IntegrationTestWebAppFactory factory)
         var userClient = new UserGrpc.UserGrpcClient(channel);
         var relationClient = new UserRelationGrpc.UserRelationGrpcClient(channel);
 
-        var userA = await RegisterTestUserAsync(userClient, "rel_a");
-        var userB = await RegisterTestUserAsync(userClient, "rel_b");
+        var (userA, tokenA) = await RegisterAndLoginTestUserAsync(userClient, "rel_a");
+        var (userB, tokenB) = await RegisterAndLoginTestUserAsync(userClient, "rel_b");
 
-        var badGuidEx = await Assert.ThrowsAsync<RpcException>(async () =>
+        var unauthEx = await Assert.ThrowsAsync<RpcException>(async () =>
         {
             await relationClient.SendFriendRequestAsync(new SendFriendRequestGrpcRequest
             {
-                RequesterId = userA.ToString("D"),
-                TargetUserId = "not-a-valid-guid"
+                TargetUserId = userB.ToString("D")
             });
+        });
+        Assert.Equal(StatusCode.Unauthenticated, unauthEx.StatusCode);
+
+        var badGuidEx = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            await relationClient.SendFriendRequestAsync(
+                new SendFriendRequestGrpcRequest { TargetUserId = "not-a-valid-guid" },
+                headers: AuthHeaders(tokenA));
         });
         AssertRpcError(badGuidEx, StatusCode.InvalidArgument, "USER.INVALID_USER_ID");
 
         var selfEx = await Assert.ThrowsAsync<RpcException>(async () =>
         {
-            await relationClient.SendFriendRequestAsync(new SendFriendRequestGrpcRequest
-            {
-                RequesterId = userA.ToString("D"),
-                TargetUserId = userA.ToString("D")
-            });
+            await relationClient.SendFriendRequestAsync(
+                new SendFriendRequestGrpcRequest { TargetUserId = userA.ToString("D") },
+                headers: AuthHeaders(tokenA));
         });
         AssertRpcError(selfEx, StatusCode.InvalidArgument, "USER.SELF_RELATION_NOT_ALLOWED");
 
-        var sendRes = await relationClient.SendFriendRequestAsync(new SendFriendRequestGrpcRequest
-        {
-            RequesterId = userA.ToString("D"),
-            TargetUserId = userB.ToString("D")
-        });
+        var sendRes = await relationClient.SendFriendRequestAsync(
+            new SendFriendRequestGrpcRequest { TargetUserId = userB.ToString("D") },
+            headers: AuthHeaders(tokenA));
         Assert.True(sendRes.Success);
 
         var dupEx = await Assert.ThrowsAsync<RpcException>(async () =>
         {
-            await relationClient.SendFriendRequestAsync(new SendFriendRequestGrpcRequest
-            {
-                RequesterId = userA.ToString("D"),
-                TargetUserId = userB.ToString("D")
-            });
+            await relationClient.SendFriendRequestAsync(
+                new SendFriendRequestGrpcRequest { TargetUserId = userB.ToString("D") },
+                headers: AuthHeaders(tokenA));
         });
         AssertRpcError(dupEx, StatusCode.FailedPrecondition, "USER.RELATION_ALREADY_PENDING");
 
-        var mutualRes = await relationClient.SendFriendRequestAsync(new SendFriendRequestGrpcRequest
-        {
-            RequesterId = userB.ToString("D"),
-            TargetUserId = userA.ToString("D")
-        });
+        var mutualRes = await relationClient.SendFriendRequestAsync(
+            new SendFriendRequestGrpcRequest { TargetUserId = userA.ToString("D") },
+            headers: AuthHeaders(tokenB));
         Assert.True(mutualRes.Success);
 
         using (var scope = Factory.Services.CreateScope())
@@ -78,17 +77,13 @@ public sealed class UserRelationTests(IntegrationTestWebAppFactory factory)
             Assert.Equal(UserRelationStatus.Accepted, relation.Status);
         }
 
-        await relationClient.UnfollowUserAsync(new UnfollowUserGrpcRequest
-        {
-            ActorUserId = userB.ToString("D"),
-            TargetUserId = userA.ToString("D")
-        });
+        await relationClient.UnfollowUserAsync(
+            new UnfollowUserGrpcRequest { TargetUserId = userA.ToString("D") },
+            headers: AuthHeaders(tokenB));
 
-        await relationClient.SendFriendRequestAsync(new SendFriendRequestGrpcRequest
-        {
-            RequesterId = userB.ToString("D"),
-            TargetUserId = userA.ToString("D")
-        });
+        await relationClient.SendFriendRequestAsync(
+            new SendFriendRequestGrpcRequest { TargetUserId = userA.ToString("D") },
+            headers: AuthHeaders(tokenB));
 
         using (var scope = Factory.Services.CreateScope())
         {
@@ -104,57 +99,41 @@ public sealed class UserRelationTests(IntegrationTestWebAppFactory factory)
             Assert.Equal(UserRelationStatus.Pending, singleRow.Status);
         }
 
-        await relationClient.RespondFriendRequestAsync(new RespondFriendRequestGrpcRequest
-        {
-            ActorUserId = userA.ToString("D"),
-            RequesterId = userB.ToString("D"),
-            Accept = false
-        });
+        await relationClient.RespondFriendRequestAsync(
+            new RespondFriendRequestGrpcRequest { RequesterId = userB.ToString("D"), Accept = false },
+            headers: AuthHeaders(tokenA));
 
-        await relationClient.BlockUserAsync(new BlockUserGrpcRequest
-        {
-            BlockerId = userA.ToString("D"),
-            TargetUserId = userB.ToString("D")
-        });
+        await relationClient.BlockUserAsync(
+            new BlockUserGrpcRequest { TargetUserId = userB.ToString("D") },
+            headers: AuthHeaders(tokenA));
 
         var blockedSendEx = await Assert.ThrowsAsync<RpcException>(async () =>
         {
-            await relationClient.SendFriendRequestAsync(new SendFriendRequestGrpcRequest
-            {
-                RequesterId = userB.ToString("D"),
-                TargetUserId = userA.ToString("D")
-            });
+            await relationClient.SendFriendRequestAsync(
+                new SendFriendRequestGrpcRequest { TargetUserId = userA.ToString("D") },
+                headers: AuthHeaders(tokenB));
         });
         AssertRpcError(blockedSendEx, StatusCode.PermissionDenied, "USER.BLOCKED_BY_USER");
 
         var unauthorizedUnblockEx = await Assert.ThrowsAsync<RpcException>(async () =>
         {
-            await relationClient.UnblockUserAsync(new UnblockUserGrpcRequest
-            {
-                ActorUserId = userB.ToString("D"),
-                TargetUserId = userA.ToString("D")
-            });
+            await relationClient.UnblockUserAsync(
+                new UnblockUserGrpcRequest { TargetUserId = userA.ToString("D") },
+                headers: AuthHeaders(tokenB));
         });
         AssertRpcError(unauthorizedUnblockEx, StatusCode.PermissionDenied, "USER.UNAUTHORIZED_RELATION_ACTION");
 
-        await relationClient.UnblockUserAsync(new UnblockUserGrpcRequest
-        {
-            ActorUserId = userA.ToString("D"),
-            TargetUserId = userB.ToString("D")
-        });
+        await relationClient.UnblockUserAsync(
+            new UnblockUserGrpcRequest { TargetUserId = userB.ToString("D") },
+            headers: AuthHeaders(tokenA));
 
-        await relationClient.SendFriendRequestAsync(new SendFriendRequestGrpcRequest
-        {
-            RequesterId = userB.ToString("D"),
-            TargetUserId = userA.ToString("D")
-        });
+        await relationClient.SendFriendRequestAsync(
+            new SendFriendRequestGrpcRequest { TargetUserId = userA.ToString("D") },
+            headers: AuthHeaders(tokenB));
 
-        await relationClient.RespondFriendRequestAsync(new RespondFriendRequestGrpcRequest
-        {
-            ActorUserId = userA.ToString("D"),
-            RequesterId = userB.ToString("D"),
-            Accept = true
-        });
+        await relationClient.RespondFriendRequestAsync(
+            new RespondFriendRequestGrpcRequest { RequesterId = userB.ToString("D"), Accept = true },
+            headers: AuthHeaders(tokenA));
 
         using (var scope = Factory.Services.CreateScope())
         {
@@ -173,18 +152,16 @@ public sealed class UserRelationTests(IntegrationTestWebAppFactory factory)
         var userClient = new UserGrpc.UserGrpcClient(channel);
         var relationClient = new UserRelationGrpc.UserRelationGrpcClient(channel);
 
-        var userA = await RegisterTestUserAsync(userClient, "race_a");
-        var userB = await RegisterTestUserAsync(userClient, "race_b");
+        var (userA, tokenA) = await RegisterAndLoginTestUserAsync(userClient, "race_a");
+        var (userB, tokenB) = await RegisterAndLoginTestUserAsync(userClient, "race_b");
 
         var taskAtoB = Task.Run(async () =>
         {
             try
             {
-                await relationClient.SendFriendRequestAsync(new SendFriendRequestGrpcRequest
-                {
-                    RequesterId = userA.ToString("D"),
-                    TargetUserId = userB.ToString("D")
-                });
+                await relationClient.SendFriendRequestAsync(
+                    new SendFriendRequestGrpcRequest { TargetUserId = userB.ToString("D") },
+                    headers: AuthHeaders(tokenA));
                 return (Success: true, Status: StatusCode.OK);
             }
             catch (RpcException ex)
@@ -197,11 +174,9 @@ public sealed class UserRelationTests(IntegrationTestWebAppFactory factory)
         {
             try
             {
-                await relationClient.SendFriendRequestAsync(new SendFriendRequestGrpcRequest
-                {
-                    RequesterId = userB.ToString("D"),
-                    TargetUserId = userA.ToString("D")
-                });
+                await relationClient.SendFriendRequestAsync(
+                    new SendFriendRequestGrpcRequest { TargetUserId = userA.ToString("D") },
+                    headers: AuthHeaders(tokenB));
                 return (Success: true, Status: StatusCode.OK);
             }
             catch (RpcException ex)

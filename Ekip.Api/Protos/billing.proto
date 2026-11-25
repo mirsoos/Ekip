@@ -169,23 +169,20 @@ message GetMyPaymentHistoryGrpcResponse {
   bool has_more = 3;
 }
 
-message AdminAdjustWalletGrpcRequest {
-  string idempotency_key = 1;
-  string admin_id = 2;
-  string wallet_id = 3;
-  double amount_delta = 4;
-  string description = 5;
-}
-
 message AdminAdjustWalletGrpcResponse {
   double balance_after = 1;
+}
+message AdminAdjustWalletGrpcRequest {
+  string idempotency_key = 1;
+  string wallet_id = 2;
+  double amount_delta = 3;
+  string description = 4;
 }
 
 message RefundPaymentGrpcRequest {
   string idempotency_key = 1;
-  string admin_id = 2;
-  string payment_id = 3;
-  optional string description = 4;
+  string payment_id = 2;
+  optional string description = 3;
 }
 
 message RefundPaymentGrpcResponse {

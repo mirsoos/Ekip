@@ -1,4 +1,5 @@
-﻿using Grpc.Core;
+﻿using System.Security.Claims;
+using Grpc.Core;
 using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace Ekip.Api.gRPC;
@@ -12,6 +13,22 @@ internal static class ServerCallContextExtensions
             return userId;
 
         throw new RpcException(new Status(StatusCode.Unauthenticated, "Authenticated user claim is missing or invalid."));
+    }
+
+    public static Guid? TryGetAuthenticatedUserId(this ServerCallContext context)
+    {
+        var user = context.GetHttpContext().User;
+        if (user.Identity?.IsAuthenticated != true)
+            return null;
+
+        var actorType = user.FindFirst(AdminAuthConstants.ActorTypeClaim)?.Value;
+        if (string.Equals(actorType, AdminAuthConstants.AdminActorTypeValue, StringComparison.Ordinal))
+            return null;
+
+        var sub = user.FindFirstValue(JwtRegisteredClaimNames.Sub);
+        return Guid.TryParseExact(sub, "D", out var userId) && userId != Guid.Empty
+            ? userId
+            : null;
     }
 
     public static Guid GetAuthenticatedSessionId(this ServerCallContext context)

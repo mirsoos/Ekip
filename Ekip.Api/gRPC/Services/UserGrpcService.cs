@@ -69,6 +69,7 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
         };
     }
 
+    [Authorize]
     public override async Task<UserProfileGrpcResponse> GetUserProfile(
         GetUserProfileGrpcRequest request,
         ServerCallContext context)
@@ -160,13 +161,12 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
         return response;
     }
 
+    [Authorize]
     public override async Task<SetMoodWidgetGrpcResponse> SetMoodWidget(
         SetMoodWidgetGrpcRequest request,
         ServerCallContext context)
     {
-        var userId = Guid.TryParse(request.UserId, out var parsedUserId)
-            ? parsedUserId
-            : Guid.Empty;
+        var userId = context.GetAuthenticatedUserId();
 
         var command = new SetMoodWidgetCommand(
             UserId: userId,
@@ -181,13 +181,12 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
         return new SetMoodWidgetGrpcResponse { Success = true };
     }
 
+    [Authorize]
     public override async Task<UpdateUserSocialLinksGrpcResponse> UpdateUserSocialLinks(
         UpdateUserSocialLinksGrpcRequest request,
         ServerCallContext context)
     {
-        var userId = Guid.TryParse(request.UserId, out var parsedUserId)
-            ? parsedUserId
-            : Guid.Empty;
+        var userId = context.GetAuthenticatedUserId();
 
         var links = request.SocialLinks
             .Select(s => new SocialLinkInput(s.Platform, s.Url))
@@ -202,13 +201,12 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
         return new UpdateUserSocialLinksGrpcResponse { Success = true };
     }
 
+    [Authorize]
     public override async Task<UpdateUserInterestsGrpcResponse> UpdateUserInterests(
         UpdateUserInterestsGrpcRequest request,
         ServerCallContext context)
     {
-        var userId = Guid.TryParse(request.UserId, out var parsedUserId)
-            ? parsedUserId
-            : Guid.Empty;
+        var userId = context.GetAuthenticatedUserId();
 
         var interests = request.Interests.ToList().AsReadOnly();
 
@@ -220,13 +218,12 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
         return new UpdateUserInterestsGrpcResponse { Success = true };
     }
 
+    [Authorize]
     public override async Task<UpdateProfileDetailsGrpcResponse> UpdateProfileDetails(
         UpdateProfileDetailsGrpcRequest request,
         ServerCallContext context)
     {
-        var userId = Guid.TryParse(request.UserId, out var parsedUserId)
-            ? parsedUserId
-            : Guid.Empty;
+        var userId = context.GetAuthenticatedUserId();
 
         Guid? cityId = null;
         if (request.HasCityId && !string.IsNullOrWhiteSpace(request.CityId))

@@ -25,5 +25,6 @@ public sealed class SavedEkipConfiguration : IEntityTypeConfiguration<SavedEkip>
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasIndex(x => new { x.UserId, x.EkipId }).IsUnique();
+        builder.HasIndex(x => new { x.UserId, x.Id }).IsDescending(false, true);
     }
 }

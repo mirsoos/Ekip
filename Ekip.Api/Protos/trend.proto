@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+option csharp_namespace = "Ekip.Api.Grpc.Trend";
+
+package ekip.trend.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service TrendGrpc {
+  // Public Discovery RPCs
+  rpc GetCityTrends (GetCityTrendsGrpcRequest) returns (GetCityTrendsGrpcResponse);
+  rpc GetPopularSearchQueries (GetPopularSearchQueriesGrpcRequest) returns (GetPopularSearchQueriesGrpcResponse);
+  rpc LogSearchQuery (LogSearchQueryGrpcRequest) returns (LogSearchQueryGrpcResponse);
+
+  // Admin Management RPC
+  rpc RefreshCityTrends (RefreshCityTrendsGrpcRequest) returns (RefreshCityTrendsGrpcResponse);
+}
+
+message GetCityTrendsGrpcRequest {
+  string city_id = 1;
+  optional int32 type = 2;
+  int32 limit = 3;
+}
+
+message CityTrendItemGrpcDto {
+  string id = 1;
+  string city_id = 2;
+  int32 type = 3;
+  string keyword = 4;
+  double trend_score = 5;
+  int32 active_ekips_count = 6;
+  int32 rank = 7;
+  google.protobuf.Timestamp calculated_at_utc = 8;
+}
+
+message GetCityTrendsGrpcResponse {
+  repeated CityTrendItemGrpcDto items = 1;
+}
+
+message GetPopularSearchQueriesGrpcRequest {
+  string city_id = 1;
+  int32 limit = 2;
+}
+
+message PopularSearchQueryGrpcDto {
+  string query = 1;
+  int64 search_count = 2;
+}
+
+message GetPopularSearchQueriesGrpcResponse {
+  repeated PopularSearchQueryGrpcDto items = 1;
+}
+
+message LogSearchQueryGrpcRequest {
+  string city_id = 1;
+  string query = 2;
+  int32 results_count = 3;
+}
+
+message LogSearchQueryGrpcResponse {
+  bool success = 1;
+}
+
+message RefreshCityTrendsGrpcRequest {
+  string city_id = 1;
+}
+
+message RefreshCityTrendsGrpcResponse {
+  int32 generated_count = 1;
+}

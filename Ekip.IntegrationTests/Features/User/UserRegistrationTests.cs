@@ -28,6 +28,8 @@ public sealed class UserRegistrationTests(IntegrationTestWebAppFactory factory)
         var userClient = new UserGrpc.UserGrpcClient(channel);
         var gamificationClient = new GamificationGrpc.GamificationGrpcClient(channel);
 
+        await EnsureFreeTierSubscriptionPlanExistsAsync();
+
         // 1. Register Inviter via gRPC + Verify Redis Idempotency Replay
         var inviterIdempotencyKey = Guid.CreateVersion7().ToString("D");
         var registerInviterRequest = new RegisterUserGrpcRequest
@@ -47,6 +49,15 @@ public sealed class UserRegistrationTests(IntegrationTestWebAppFactory factory)
 
         Assert.Equal(inviterResponse1.UserId, inviterResponse2.UserId);
         var inviterId = Guid.Parse(inviterResponse1.UserId);
+
+        var inviterLogin = await userClient.LoginAsync(new LoginGrpcRequest
+        {
+            IdentifierType = (int)LoginIdentifierType.Username,
+            Identifier = registerInviterRequest.Username,
+            Password = "StrongPassword123!",
+            DeviceId = "inviter-reg-dev",
+            DeviceType = (int)DeviceType.Android
+        });
 
         string inviterReferralCode;
         using (var scope = Factory.Services.CreateScope())
@@ -132,11 +143,10 @@ public sealed class UserRegistrationTests(IntegrationTestWebAppFactory factory)
             Assert.Equal("gold", loadedPlan.Entitlements.CustomPerks!["badge"]);
         }
 
-        // 5. Verify Dapper Read + Redis Cache-Aside via gRPC GetUserProfile
-        var profileResponse = await userClient.GetUserProfileAsync(new GetUserProfileGrpcRequest
-        {
-            UserId = inviterId.ToString("D")
-        });
+        // 5. Verify Dapper Read + Redis Cache-Aside via authenticated gRPC GetUserProfile
+        var profileResponse = await userClient.GetUserProfileAsync(
+            new GetUserProfileGrpcRequest { UserId = inviterId.ToString("D") },
+            headers: AuthHeaders(inviterLogin.AccessToken));
 
         Assert.Equal(registerInviterRequest.Username, profileResponse.Username);
         Assert.Equal(30, profileResponse.TotalXp);
@@ -172,7 +182,7 @@ public sealed class UserRegistrationTests(IntegrationTestWebAppFactory factory)
         var userClient = new UserGrpc.UserGrpcClient(channel);
         var gamificationClient = new GamificationGrpc.GamificationGrpcClient(channel);
 
-        var influencerId = await RegisterTestUserAsync(userClient, "influencer");
+        var (influencerId, influencerToken) = await RegisterAndLoginTestUserAsync(userClient, "influencer");
 
         string influencerReferralCode;
         using (var scope = Factory.Services.CreateScope())
@@ -217,10 +227,9 @@ public sealed class UserRegistrationTests(IntegrationTestWebAppFactory factory)
 
         Assert.True(allProcessed, $"Timed out waiting for all {concurrentCount} concurrent referral bonuses to be processed.");
 
-        var influencerProfile = await userClient.GetUserProfileAsync(new GetUserProfileGrpcRequest
-        {
-            UserId = influencerId.ToString("D")
-        });
+        var influencerProfile = await userClient.GetUserProfileAsync(
+            new GetUserProfileGrpcRequest { UserId = influencerId.ToString("D") },
+            headers: AuthHeaders(influencerToken));
 
         Assert.Equal(150, influencerProfile.TotalXp);
         Assert.Equal(2, influencerProfile.CurrentLevel);

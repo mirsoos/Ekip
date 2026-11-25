@@ -1359,6 +1359,10 @@ namespace Ekip.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_saved_ekip_user_id_ekip_id");
 
+                    b.HasIndex("UserId", "Id")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_saved_ekip_user_id_id");
+
                     b.ToTable("saved_ekip", (string)null);
                 });
 
@@ -2641,6 +2645,7 @@ namespace Ekip.Persistence.Migrations
                         .HasName("pk_city_trend_snapshot");
 
                     b.HasIndex("CityId", "CreatedAtUtc", "Rank")
+                        .IsDescending(false, true, false)
                         .HasDatabaseName("ix_city_trend_snapshot_city_id_created_at_utc_rank");
 
                     b.ToTable("city_trend_snapshot", (string)null);

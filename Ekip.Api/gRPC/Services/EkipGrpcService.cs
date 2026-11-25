@@ -1,5 +1,4 @@
 ﻿using System.Globalization;
-using Ekip.Api.gRPC;
 using Ekip.Api.Grpc.Ekip;
 using Ekip.Application.Features.Ekip.Commands.CheckInEkipMember;
 using Ekip.Application.Features.Ekip.Commands.CreateEkip;
@@ -9,21 +8,21 @@ using Ekip.Domain.Enums.Ekip;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Ekip.Api.gRPC.Services;
 
 public sealed class EkipGrpcService(ISender sender) : EkipGrpc.EkipGrpcBase
 {
+    [Authorize]
     public override async Task<CreateEkipGrpcResponse> CreateEkip(
         CreateEkipGrpcRequest request,
         ServerCallContext context)
     {
+        var creatorId = context.GetAuthenticatedUserId();
+
         var idempotencyKey = Guid.TryParse(request.IdempotencyKey, out var parsedKey)
             ? parsedKey
-            : Guid.Empty;
-
-        var creatorId = Guid.TryParse(request.CreatorId, out var parsedCreatorId)
-            ? parsedCreatorId
             : Guid.Empty;
 
         var cityId = Guid.TryParse(request.CityId, out var parsedCityId)
@@ -121,20 +120,19 @@ public sealed class EkipGrpcService(ISender sender) : EkipGrpc.EkipGrpcBase
         };
     }
 
+    [Authorize]
     public override async Task<CheckInMemberGrpcResponse> CheckInMember(
         CheckInMemberGrpcRequest request,
         ServerCallContext context)
     {
+        var userId = context.GetAuthenticatedUserId();
+
         var idempotencyKey = Guid.TryParse(request.IdempotencyKey, out var parsedKey)
             ? parsedKey
             : Guid.Empty;
 
         var ekipId = Guid.TryParse(request.EkipId, out var parsedEkipId)
             ? parsedEkipId
-            : Guid.Empty;
-
-        var userId = Guid.TryParse(request.UserId, out var parsedUserId)
-            ? parsedUserId
             : Guid.Empty;
 
         var command = new CheckInEkipMemberCommand(
@@ -161,13 +159,7 @@ public sealed class EkipGrpcService(ISender sender) : EkipGrpc.EkipGrpcBase
             ? parsedEkipId
             : Guid.Empty;
 
-        Guid? viewerUserId = null;
-        if (request.HasViewerUserId && !string.IsNullOrWhiteSpace(request.ViewerUserId))
-        {
-            viewerUserId = Guid.TryParse(request.ViewerUserId, out var parsedViewerId)
-                ? parsedViewerId
-                : Guid.Empty;
-        }
+        var viewerUserId = context.TryGetAuthenticatedUserId();
 
         var result = await sender.Send(
             new GetEkipDetailsQuery(ekipId, viewerUserId),

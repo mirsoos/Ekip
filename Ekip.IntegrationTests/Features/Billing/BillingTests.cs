@@ -1,9 +1,11 @@
 ﻿using System.Net;
+using Ekip.Api.Grpc.Admin;
 using Ekip.Api.Grpc.Billing;
 using Ekip.Api.Grpc.User;
 using Ekip.Application.Interfaces;
 using Ekip.Domain.Entities.Discount;
 using Ekip.Domain.Entities.Subscription;
+using Ekip.Domain.Enums.Admin;
 using Ekip.Domain.Enums.Billing;
 using Ekip.Domain.Enums.Notification;
 using Ekip.Domain.Enums.User;
@@ -22,36 +24,6 @@ namespace Ekip.IntegrationTests.Features.Billing;
 public sealed class BillingTests(IntegrationTestWebAppFactory factory)
     : IntegrationTestBase(factory)
 {
-    private const string DefaultPassword = "StrongPassword123!";
-
-    private static Metadata AuthHeaders(string accessToken) =>
-        new() { { "Authorization", $"Bearer {accessToken}" } };
-
-    private async Task<(Guid UserId, string AccessToken)> RegisterAndLoginAsync(
-        UserGrpc.UserGrpcClient userClient,
-        string prefix)
-    {
-        var userId = await RegisterTestUserAsync(userClient, prefix);
-
-        string username;
-        using (var scope = Factory.Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
-            username = (await db.UserAccounts.SingleAsync(u => u.Id == userId)).Username.Value;
-        }
-
-        var login = await userClient.LoginAsync(new LoginGrpcRequest
-        {
-            IdentifierType = (int)LoginIdentifierType.Username,
-            Identifier = username,
-            Password = DefaultPassword,
-            DeviceId = $"device-{prefix}-{Guid.NewGuid():N}"[..32],
-            DeviceType = (int)DeviceType.Android
-        });
-
-        return (userId, login.AccessToken);
-    }
-
     private async Task<Guid> CreatePaidPlanAsync(decimal priceAmount, string currency)
     {
         using var scope = Factory.Services.CreateScope();
@@ -97,6 +69,7 @@ public sealed class BillingTests(IntegrationTestWebAppFactory factory)
     {
         using var channel = CreateGrpcChannel();
         var userClient = new UserGrpc.UserGrpcClient(channel);
+        var adminClient = new AdminGrpc.AdminGrpcClient(channel);
         var billingClient = new BillingGrpc.BillingGrpcClient(channel);
 
         // Unauthenticated call must fail
@@ -104,9 +77,9 @@ public sealed class BillingTests(IntegrationTestWebAppFactory factory)
             await billingClient.GetMyWalletsAsync(new GetMyWalletsGrpcRequest()));
         Assert.Equal(StatusCode.Unauthenticated, unauthEx.StatusCode);
 
-        var (user1Id, user1Token) = await RegisterAndLoginAsync(userClient, "wal_u1");
-        var (_, user2Token) = await RegisterAndLoginAsync(userClient, "wal_u2");
-        var adminId = await GetOrCreateTestAdminIdAsync();
+        var (user1Id, user1Token) = await RegisterAndLoginTestUserAsync(userClient, "wal_u1");
+        var (_, user2Token) = await RegisterAndLoginTestUserAsync(userClient, "wal_u2");
+        var (_, commercialToken) = await SeedAndLoginMfaAdminAsync(adminClient, AdminRole.CommercialAgent);
 
         // 1. First wallet auto-becomes default
         var irrResp = await billingClient.CreateWalletAsync(
@@ -167,24 +140,22 @@ public sealed class BillingTests(IntegrationTestWebAppFactory factory)
         });
         AssertRpcError(accessDeniedEx, StatusCode.PermissionDenied, "BILLING.WALLET_ACCESS_DENIED");
 
-        // 5. Admin credit + idempotent replay + prevent deactivation of non-zero wallet
+        // 5. Commercial admin credit + idempotent replay + prevent deactivation of non-zero wallet
         var adjustKey = Guid.CreateVersion7().ToString("D");
         var adj1 = await billingClient.AdminAdjustWalletAsync(new AdminAdjustWalletGrpcRequest
         {
             IdempotencyKey = adjustKey,
-            AdminId = adminId.ToString("D"),
             WalletId = irrWalletId,
             AmountDelta = 50000,
             Description = "Welcome credit"
-        });
+        }, headers: AuthHeaders(commercialToken));
         var adj2 = await billingClient.AdminAdjustWalletAsync(new AdminAdjustWalletGrpcRequest
         {
             IdempotencyKey = adjustKey,
-            AdminId = adminId.ToString("D"),
             WalletId = irrWalletId,
             AmountDelta = 50000,
             Description = "Welcome credit"
-        });
+        }, headers: AuthHeaders(commercialToken));
         Assert.Equal(50000, adj1.BalanceAfter);
         Assert.Equal(50000, adj2.BalanceAfter);
 
@@ -222,7 +193,7 @@ public sealed class BillingTests(IntegrationTestWebAppFactory factory)
         var userClient = new UserGrpc.UserGrpcClient(channel);
         var billingClient = new BillingGrpc.BillingGrpcClient(channel);
 
-        var (userId, token) = await RegisterAndLoginAsync(userClient, "hyb_pay");
+        var (userId, token) = await RegisterAndLoginTestUserAsync(userClient, "hyb_pay");
         var planId = await CreatePaidPlanAsync(100_000m, "IRR");
         var (_, promoCode) = await CreatePromoCodeAsync(discountPercent: 20, maxUses: 2);
 
@@ -245,6 +216,7 @@ public sealed class BillingTests(IntegrationTestWebAppFactory factory)
         Assert.Equal(30_000, topUpInit.GatewayPayableAmount);
         Assert.True(topUpInit.HasAuthorityOrToken);
         Assert.NotNull(topUpInit.ExpiresAtUtc);
+
         // 2. Verify top-up through the real REST PaymentCallbackController (no auto redirect)
         using var httpClient = Factory.CreateClient(new WebApplicationFactoryClientOptions
         {
@@ -393,10 +365,11 @@ public sealed class BillingTests(IntegrationTestWebAppFactory factory)
     {
         using var channel = CreateGrpcChannel();
         var userClient = new UserGrpc.UserGrpcClient(channel);
+        var adminClient = new AdminGrpc.AdminGrpcClient(channel);
         var billingClient = new BillingGrpc.BillingGrpcClient(channel);
 
-        var (_, token) = await RegisterAndLoginAsync(userClient, "exp_pay");
-        var adminId = await GetOrCreateTestAdminIdAsync();
+        var (_, token) = await RegisterAndLoginTestUserAsync(userClient, "exp_pay");
+        var (_, commercialToken) = await SeedAndLoginMfaAdminAsync(adminClient, AdminRole.CommercialAgent);
         var planId = await CreatePaidPlanAsync(100_000m, "IRR");
         var (promoId, promoCode) = await CreatePromoCodeAsync(discountPercent: 10, maxUses: 1);
 
@@ -408,11 +381,10 @@ public sealed class BillingTests(IntegrationTestWebAppFactory factory)
         await billingClient.AdminAdjustWalletAsync(new AdminAdjustWalletGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-            AdminId = adminId.ToString("D"),
             WalletId = walletId,
             AmountDelta = 50_000,
             Description = "Seed balance"
-        });
+        }, headers: AuthHeaders(commercialToken));
 
         // Path A: Gateway failure releases LockedBalance (20k) and PromoCode (UsedCount back to 0)
         var failInit = await billingClient.InitiatePaymentAsync(new InitiatePaymentGrpcRequest
@@ -502,10 +474,11 @@ public sealed class BillingTests(IntegrationTestWebAppFactory factory)
     {
         using var channel = CreateGrpcChannel();
         var userClient = new UserGrpc.UserGrpcClient(channel);
+        var adminClient = new AdminGrpc.AdminGrpcClient(channel);
         var billingClient = new BillingGrpc.BillingGrpcClient(channel);
 
-        var (userId, token) = await RegisterAndLoginAsync(userClient, "ref_pay");
-        var adminId = await GetOrCreateTestAdminIdAsync();
+        var (userId, token) = await RegisterAndLoginTestUserAsync(userClient, "ref_pay");
+        var (_, commercialToken) = await SeedAndLoginMfaAdminAsync(adminClient, AdminRole.CommercialAgent);
         var planId = await CreatePaidPlanAsync(80_000m, "IRR");
 
         var walletResp = await billingClient.CreateWalletAsync(
@@ -516,11 +489,10 @@ public sealed class BillingTests(IntegrationTestWebAppFactory factory)
         await billingClient.AdminAdjustWalletAsync(new AdminAdjustWalletGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-            AdminId = adminId.ToString("D"),
             WalletId = walletId,
             AmountDelta = 100_000,
             Description = "Deposit"
-        });
+        }, headers: AuthHeaders(commercialToken));
 
         // 1. Instant 100% InternalWallet purchase
         var purchase = await billingClient.InitiatePaymentAsync(new InitiatePaymentGrpcRequest
@@ -540,14 +512,13 @@ public sealed class BillingTests(IntegrationTestWebAppFactory factory)
         var walletAfterBuy = (await billingClient.GetMyWalletsAsync(new GetMyWalletsGrpcRequest(), headers: AuthHeaders(token))).Items[0];
         Assert.Equal(20_000, walletAfterBuy.Balance);
 
-        // 2. Admin refunds payment -> 80k credited back to wallet
+        // 2. Commercial admin refunds payment -> 80k credited back to wallet
         var refundResp = await billingClient.RefundPaymentAsync(new RefundPaymentGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-            AdminId = adminId.ToString("D"),
             PaymentId = purchase.PaymentId,
             Description = "Customer requested refund"
-        });
+        }, headers: AuthHeaders(commercialToken));
         Assert.Equal(80_000, refundResp.RefundedAmount);
 
         var walletAfterRefund = (await billingClient.GetMyWalletsAsync(new GetMyWalletsGrpcRequest(), headers: AuthHeaders(token))).Items[0];

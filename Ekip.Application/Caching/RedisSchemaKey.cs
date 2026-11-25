@@ -14,6 +14,19 @@ public static class RedisSchemaKey
     private const string GeoPrefix = "ekip:geo:";
     private const string AdminUsedRefreshTokenPrefix = "ekip:admin:used_rt:";
     private const string ConfigPrefix = "ekip:config:";
+    private const string TrendPrefix = "ekip:trend:";
+
+    public static string CityTrends(Guid cityId)
+        => $"{TrendPrefix}city:{cityId:N}";
+
+    public static string CityPopularSearches(Guid cityId)
+        => $"{TrendPrefix}popular_search:{cityId:N}";
+
+    public static string SearchQueryBuffer(Guid cityId, DateOnly utcDate)
+        => $"{TrendPrefix}search_buf:{cityId:N}:{utcDate:yyyyMMdd}";
+
+    public static string SearchQueryActiveCities(DateOnly utcDate)
+        => $"{TrendPrefix}search_cities:{utcDate:yyyyMMdd}";
 
     public static string PublicSystemSettings()
         => $"{ConfigPrefix}public:all";

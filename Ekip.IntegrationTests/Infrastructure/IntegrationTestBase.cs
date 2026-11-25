@@ -1,7 +1,10 @@
-﻿using Ekip.Api.Grpc.User;
+﻿using Ekip.Api.Grpc.Admin;
+using Ekip.Api.Grpc.User;
+using Ekip.Application.Interfaces;
 using Ekip.Domain.Entities.Admin;
 using Ekip.Domain.Entities.Location;
 using Ekip.Domain.Entities.Subscription;
+using Ekip.Domain.Enums.Admin;
 using Ekip.Domain.Enums.User;
 using Ekip.Domain.ValueObjects.Ekip;
 using Ekip.Domain.ValueObjects.Subscription;
@@ -11,6 +14,8 @@ using Grpc.Net.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using AdminAccountEntity = Ekip.Domain.Entities.Admin.AdminAccount;
+
 
 namespace Ekip.IntegrationTests.Infrastructure;
 
@@ -165,5 +170,91 @@ public abstract class IntegrationTestBase(IntegrationTestWebAppFactory factory)
         }
 
         return false;
+    }
+
+    protected static Metadata AuthHeaders(string accessToken) =>
+        new() { { "Authorization", $"Bearer {accessToken}" } };
+
+    protected async Task<(Guid UserId, string AccessToken)> RegisterAndLoginTestUserAsync(
+        UserGrpc.UserGrpcClient userClient,
+        string prefix = "user",
+        Gender gender = Gender.Male,
+        string birthDate = "1995-01-01")
+    {
+        var userId = await RegisterTestUserAsync(userClient, prefix, gender, birthDate);
+
+        string username;
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+            username = (await db.UserAccounts.SingleAsync(u => u.Id == userId)).Username.Value;
+        }
+
+        var login = await userClient.LoginAsync(new LoginGrpcRequest
+        {
+            IdentifierType = (int)LoginIdentifierType.Username,
+            Identifier = username,
+            Password = "StrongPassword123!",
+            DeviceId = $"test-dev-{prefix}-{Guid.NewGuid():N}"[..32],
+            DeviceType = (int)DeviceType.Android
+        });
+
+        return (userId, login.AccessToken);
+    }
+
+    protected async Task<(Guid AdminId, string AccessToken)> SeedAndLoginMfaAdminAsync(
+        AdminGrpc.AdminGrpcClient adminClient,
+        AdminRole role,
+        string ipAddress = "10.100.0.1")
+    {
+        Guid adminId;
+        string userName;
+        string totpSecret;
+        const string password = "AdminSuperSecret123!";
+
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+            var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
+            var totpService = scope.ServiceProvider.GetRequiredService<ITotpService>();
+
+            var suffix = Guid.NewGuid().ToString("N")[..8];
+            userName = $"mfa_{role.ToString().ToLowerInvariant()}_{suffix}";
+            var hash = await hasher.HashAsync(password);
+
+            var admin = AdminAccountEntity.Create(
+                userName,
+                $"{userName}@ekip.app",
+                "Mfa",
+                role.ToString(),
+                hash,
+                role,
+                DateTime.UtcNow).Value;
+
+            totpSecret = totpService.GenerateSecret();
+            Assert.True(admin.ConfigureTotpSecret(totpSecret).IsSuccess);
+            Assert.True(admin.ActivateTwoFactor().IsSuccess);
+
+            db.AdminAccounts.Add(admin);
+            await db.SaveChangesAsync();
+            adminId = admin.Id;
+        }
+
+        string totpCode;
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var totpService = scope.ServiceProvider.GetRequiredService<ITotpService>();
+            totpCode = totpService.ComputeCode(totpSecret, DateTime.UtcNow);
+        }
+
+        var login = await adminClient.AdminLoginAsync(new AdminLoginGrpcRequest
+        {
+            UserName = userName,
+            Password = password,
+            TotpCode = totpCode,
+            IpAddress = ipAddress
+        });
+
+        return (adminId, login.AccessToken);
     }
 }

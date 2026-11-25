@@ -22,7 +22,12 @@ namespace Ekip.IntegrationTests.Features.Review;
 public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
     : IntegrationTestBase(factory)
 {
-    private async Task<(Guid EkipId, Guid HostId, Guid CheckedInParticipantId, Guid RegisteredOnlyParticipantId, Guid StrangerId)>
+    private async Task<(
+        Guid EkipId,
+        (Guid Id, string Token) Host,
+        (Guid Id, string Token) CheckedIn,
+        (Guid Id, string Token) Absent,
+        (Guid Id, string Token) Stranger)>
         SetupCheckedInEkipScenarioAsync(
             UserGrpc.UserGrpcClient userClient,
             EkipGrpc.EkipGrpcClient ekipClient,
@@ -31,10 +36,10 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
         var nowUtc = DateTime.UtcNow;
         var cityId = await GetOrCreateTestCityIdAsync();
 
-        var hostId = await RegisterTestUserAsync(userClient, "rev_host");
-        var checkedInId = await RegisterTestUserAsync(userClient, "rev_checked");
-        var notCheckedInId = await RegisterTestUserAsync(userClient, "rev_absent");
-        var strangerId = await RegisterTestUserAsync(userClient, "rev_stranger");
+        var host = await RegisterAndLoginTestUserAsync(userClient, "rev_host");
+        var checkedIn = await RegisterAndLoginTestUserAsync(userClient, "rev_checked");
+        var absent = await RegisterAndLoginTestUserAsync(userClient, "rev_absent");
+        var stranger = await RegisterAndLoginTestUserAsync(userClient, "rev_stranger");
 
         const double exactLat = 35.7760;
         const double exactLon = 51.4110;
@@ -42,7 +47,6 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
         var createRequest = new CreateEkipGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-            CreatorId = hostId.ToString("D"),
             Title = "Review Verification Meetup",
             Description = "Meetup for testing GPS check-in prerequisites before reviewing.",
             Category = (int)EkipCategory.Entertainment,
@@ -64,25 +68,25 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
         };
         createRequest.AllowedJoinTypes.Add((int)EkipComposition.Solo);
 
-        var ekipId = Guid.Parse((await ekipClient.CreateEkipAsync(createRequest)).EkipId);
+        var ekipId = Guid.Parse((await ekipClient.CreateEkipAsync(
+            createRequest,
+            headers: AuthHeaders(host.AccessToken))).EkipId);
 
         await applicationClient.ApplyToEkipAsync(new ApplyToEkipGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
             EkipId = ekipId.ToString("D"),
-            ApplicantId = checkedInId.ToString("D"),
             JoinType = (int)EkipComposition.Solo,
             IntroNote = "CheckedIn participant applying."
-        });
+        }, headers: AuthHeaders(checkedIn.AccessToken));
 
         await applicationClient.ApplyToEkipAsync(new ApplyToEkipGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
             EkipId = ekipId.ToString("D"),
-            ApplicantId = notCheckedInId.ToString("D"),
             JoinType = (int)EkipComposition.Solo,
             IntroNote = "Absent participant applying."
-        });
+        }, headers: AuthHeaders(absent.AccessToken));
 
         using (var scope = Factory.Services.CreateScope())
         {
@@ -95,21 +99,19 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
             EkipId = ekipId.ToString("D"),
-            UserId = hostId.ToString("D"),
             Latitude = exactLat,
             Longitude = exactLon
-        });
+        }, headers: AuthHeaders(host.AccessToken));
 
         await ekipClient.CheckInMemberAsync(new CheckInMemberGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
             EkipId = ekipId.ToString("D"),
-            UserId = checkedInId.ToString("D"),
             Latitude = exactLat,
             Longitude = exactLon
-        });
+        }, headers: AuthHeaders(checkedIn.AccessToken));
 
-        return (ekipId, hostId, checkedInId, notCheckedInId, strangerId);
+        return (ekipId, host, checkedIn, absent, stranger);
     }
 
     [Fact]
@@ -121,8 +123,20 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
         var applicationClient = new EkipApplicationGrpc.EkipApplicationGrpcClient(channel);
         var reviewClient = new ProfileReviewGrpc.ProfileReviewGrpcClient(channel);
 
-        var (ekipId, hostId, checkedInId, absentId, strangerId) =
+        var (ekipId, host, checkedIn, absent, stranger) =
             await SetupCheckedInEkipScenarioAsync(userClient, ekipClient, applicationClient);
+
+        var unauthEx = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            await reviewClient.SubmitProfileReviewAsync(new SubmitProfileReviewGrpcRequest
+            {
+                IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+                EkipId = ekipId.ToString("D"),
+                TargetUserId = checkedIn.Id.ToString("D"),
+                Score = 5
+            });
+        });
+        Assert.Equal(StatusCode.Unauthenticated, unauthEx.StatusCode);
 
         var badInputEx = await Assert.ThrowsAsync<RpcException>(async () =>
         {
@@ -130,10 +144,9 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
             {
                 IdempotencyKey = Guid.CreateVersion7().ToString("D"),
                 EkipId = "invalid-guid",
-                AuthorUserId = hostId.ToString("D"),
-                TargetUserId = checkedInId.ToString("D"),
+                TargetUserId = checkedIn.Id.ToString("D"),
                 Score = 6
-            });
+            }, headers: AuthHeaders(host.Token));
         });
         AssertRpcError(badInputEx, StatusCode.InvalidArgument, "REVIEW.INVALID_EKIP_ID");
         AssertRpcError(badInputEx, StatusCode.InvalidArgument, "REVIEW.INVALID_SCORE");
@@ -144,10 +157,9 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
             {
                 IdempotencyKey = Guid.CreateVersion7().ToString("D"),
                 EkipId = ekipId.ToString("D"),
-                AuthorUserId = hostId.ToString("D"),
-                TargetUserId = hostId.ToString("D"),
+                TargetUserId = host.Id.ToString("D"),
                 Score = 5
-            });
+            }, headers: AuthHeaders(host.Token));
         });
         AssertRpcError(selfEx, StatusCode.InvalidArgument, "REVIEW.SELF_REVIEW_NOT_ALLOWED");
 
@@ -157,10 +169,9 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
             {
                 IdempotencyKey = Guid.CreateVersion7().ToString("D"),
                 EkipId = ekipId.ToString("D"),
-                AuthorUserId = strangerId.ToString("D"),
-                TargetUserId = checkedInId.ToString("D"),
+                TargetUserId = checkedIn.Id.ToString("D"),
                 Score = 5
-            });
+            }, headers: AuthHeaders(stranger.Token));
         });
         AssertRpcError(strangerEx, StatusCode.PermissionDenied, "REVIEW.AUTHOR_NOT_CHECKED_IN");
 
@@ -170,10 +181,9 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
             {
                 IdempotencyKey = Guid.CreateVersion7().ToString("D"),
                 EkipId = ekipId.ToString("D"),
-                AuthorUserId = absentId.ToString("D"),
-                TargetUserId = hostId.ToString("D"),
+                TargetUserId = host.Id.ToString("D"),
                 Score = 4
-            });
+            }, headers: AuthHeaders(absent.Token));
         });
         AssertRpcError(absentAuthorEx, StatusCode.PermissionDenied, "REVIEW.AUTHOR_NOT_CHECKED_IN");
 
@@ -183,10 +193,9 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
             {
                 IdempotencyKey = Guid.CreateVersion7().ToString("D"),
                 EkipId = ekipId.ToString("D"),
-                AuthorUserId = hostId.ToString("D"),
-                TargetUserId = absentId.ToString("D"),
+                TargetUserId = absent.Id.ToString("D"),
                 Score = 1
-            });
+            }, headers: AuthHeaders(host.Token));
         });
         AssertRpcError(absentTargetEx, StatusCode.FailedPrecondition, "REVIEW.TARGET_NOT_CHECKED_IN");
     }
@@ -201,20 +210,19 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
         var reviewClient = new ProfileReviewGrpc.ProfileReviewGrpcClient(channel);
         var gamificationClient = new GamificationGrpc.GamificationGrpcClient(channel);
 
-        var (ekipId, hostId, checkedInId, _, _) =
+        var (ekipId, host, checkedIn, _, _) =
             await SetupCheckedInEkipScenarioAsync(userClient, ekipClient, applicationClient);
 
         var req1 = new SubmitProfileReviewGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
             EkipId = ekipId.ToString("D"),
-            AuthorUserId = hostId.ToString("D"),
-            TargetUserId = checkedInId.ToString("D"),
+            TargetUserId = checkedIn.Id.ToString("D"),
             Score = 5
         };
 
-        var res1 = await reviewClient.SubmitProfileReviewAsync(req1);
-        var res1Replay = await reviewClient.SubmitProfileReviewAsync(req1);
+        var res1 = await reviewClient.SubmitProfileReviewAsync(req1, headers: AuthHeaders(host.Token));
+        var res1Replay = await reviewClient.SubmitProfileReviewAsync(req1, headers: AuthHeaders(host.Token));
         Assert.Equal(res1.ReviewId, res1Replay.ReviewId);
         var review1Id = Guid.Parse(res1.ReviewId);
 
@@ -224,10 +232,9 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
             {
                 IdempotencyKey = Guid.CreateVersion7().ToString("D"),
                 EkipId = ekipId.ToString("D"),
-                AuthorUserId = hostId.ToString("D"),
-                TargetUserId = checkedInId.ToString("D"),
+                TargetUserId = checkedIn.Id.ToString("D"),
                 Score = 4
-            });
+            }, headers: AuthHeaders(host.Token));
         });
         AssertRpcError(dupEx, StatusCode.FailedPrecondition, "REVIEW.ALREADY_EXISTS");
 
@@ -235,7 +242,7 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
         {
             var history = await gamificationClient.GetReputationHistoryAsync(new GetReputationHistoryGrpcRequest
             {
-                UserId = checkedInId.ToString("D"),
+                UserId = checkedIn.Id.ToString("D"),
                 PageSize = 10
             });
             return history.Items.Count == 1;
@@ -243,10 +250,9 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
 
         Assert.True(ratingApplied, "Timed out waiting for ProfileReviewSubmittedConsumer.");
 
-        var targetProfile = await userClient.GetUserProfileAsync(new GetUserProfileGrpcRequest
-        {
-            UserId = checkedInId.ToString("D")
-        });
+        var targetProfile = await userClient.GetUserProfileAsync(
+            new GetUserProfileGrpcRequest { UserId = checkedIn.Id.ToString("D") },
+            headers: AuthHeaders(host.Token));
         Assert.Equal(1, targetProfile.RatingsCount);
         Assert.Equal(5.0, targetProfile.PublicScore);
         Assert.Equal(20, targetProfile.TotalXp);
@@ -254,10 +260,10 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
         using (var scope = Factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
-            var summary = await db.Set<UserGamificationSummary>().SingleAsync(s => s.UserId == checkedInId);
+            var summary = await db.Set<UserGamificationSummary>().SingleAsync(s => s.UserId == checkedIn.Id);
             Assert.Equal(5, summary.TotalHonor);
 
-            var ledger = await db.Set<ReputationLedger>().SingleAsync(l => l.UserId == checkedInId);
+            var ledger = await db.Set<ReputationLedger>().SingleAsync(l => l.UserId == checkedIn.Id);
             Assert.Equal(ReputationEventType.UserRated, ledger.EventType);
             Assert.Equal(20, ledger.XpDelta);
             Assert.Equal(5, ledger.HonorDelta);
@@ -268,11 +274,10 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
             EkipId = ekipId.ToString("D"),
-            AuthorUserId = checkedInId.ToString("D"),
-            TargetUserId = hostId.ToString("D"),
+            TargetUserId = host.Id.ToString("D"),
             Score = 1,
             CommentText = "Great meetup overall, slight delay at start."
-        });
+        }, headers: AuthHeaders(checkedIn.Token));
         var review2Id = Guid.Parse(res2.ReviewId);
 
         await Task.Delay(1500);
@@ -283,7 +288,7 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
             var pendingReview = await db.Set<ProfileReview>().SingleAsync(r => r.Id == review2Id);
             Assert.Equal(ProfileReviewModerationStatus.PendingByAI, pendingReview.ModerationStatus);
 
-            var hostSummaryBeforeModeration = await db.Set<UserGamificationSummary>().SingleAsync(s => s.UserId == hostId);
+            var hostSummaryBeforeModeration = await db.Set<UserGamificationSummary>().SingleAsync(s => s.UserId == host.Id);
             Assert.Equal(0, hostSummaryBeforeModeration.RatingsCount);
             Assert.Equal(0m, hostSummaryBeforeModeration.PublicScore);
             Assert.Equal(0, hostSummaryBeforeModeration.TotalHonor);
@@ -309,7 +314,7 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
         {
             var history = await gamificationClient.GetReputationHistoryAsync(new GetReputationHistoryGrpcRequest
             {
-                UserId = hostId.ToString("D"),
+                UserId = host.Id.ToString("D"),
                 PageSize = 10
             });
             return history.Items.Count == 1;
@@ -317,10 +322,9 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
 
         Assert.True(moderationProcessed, "Timed out waiting for ProfileReviewModerationCompletedConsumer.");
 
-        var hostProfileAfter = await userClient.GetUserProfileAsync(new GetUserProfileGrpcRequest
-        {
-            UserId = hostId.ToString("D")
-        });
+        var hostProfileAfter = await userClient.GetUserProfileAsync(
+            new GetUserProfileGrpcRequest { UserId = host.Id.ToString("D") },
+            headers: AuthHeaders(checkedIn.Token));
         Assert.Equal(1, hostProfileAfter.RatingsCount);
         Assert.Equal(1.0, hostProfileAfter.PublicScore);
         Assert.Equal(0, hostProfileAfter.TotalXp);
@@ -328,7 +332,7 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
         using (var scope = Factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
-            var hostSummaryAfter = await db.Set<UserGamificationSummary>().SingleAsync(s => s.UserId == hostId);
+            var hostSummaryAfter = await db.Set<UserGamificationSummary>().SingleAsync(s => s.UserId == host.Id);
             Assert.Equal(-5, hostSummaryAfter.TotalHonor);
         }
     }

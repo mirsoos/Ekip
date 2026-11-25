@@ -73,18 +73,50 @@ builder.Services
     });
 
 builder.Services.AddAuthorizationBuilder()
-    .AddPolicy(AdminAuthConstants.AdminOnlyPolicy, policy =>
+    .AddPolicy(AdminAuthConstants.AdminBasicPolicy, policy =>
     {
         policy.AddAuthenticationSchemes(AdminAuthConstants.AuthenticationScheme);
         policy.RequireAuthenticatedUser();
         policy.RequireClaim(AdminAuthConstants.ActorTypeClaim, AdminAuthConstants.AdminActorTypeValue);
     })
-    .AddPolicy(AdminAuthConstants.SuperAdminOnlyPolicy, policy =>
+    .AddPolicy(AdminAuthConstants.AdminMfaPolicy, policy =>
     {
         policy.AddAuthenticationSchemes(AdminAuthConstants.AuthenticationScheme);
         policy.RequireAuthenticatedUser();
         policy.RequireClaim(AdminAuthConstants.ActorTypeClaim, AdminAuthConstants.AdminActorTypeValue);
+        policy.RequireClaim(AdminAuthConstants.MfaVerifiedClaim, "true");
+    })
+    .AddPolicy(AdminAuthConstants.SuperAdminMfaPolicy, policy =>
+    {
+        policy.AddAuthenticationSchemes(AdminAuthConstants.AuthenticationScheme);
+        policy.RequireAuthenticatedUser();
+        policy.RequireClaim(AdminAuthConstants.ActorTypeClaim, AdminAuthConstants.AdminActorTypeValue);
+        policy.RequireClaim(AdminAuthConstants.MfaVerifiedClaim, "true");
         policy.RequireRole(nameof(AdminRole.SuperAdmin));
+    })
+    .AddPolicy(AdminAuthConstants.ModeratorOrAbovePolicy, policy =>
+    {
+        policy.AddAuthenticationSchemes(AdminAuthConstants.AuthenticationScheme);
+        policy.RequireAuthenticatedUser();
+        policy.RequireClaim(AdminAuthConstants.ActorTypeClaim, AdminAuthConstants.AdminActorTypeValue);
+        policy.RequireClaim(AdminAuthConstants.MfaVerifiedClaim, "true");
+        policy.RequireRole(nameof(AdminRole.SuperAdmin), nameof(AdminRole.Moderator));
+    })
+    .AddPolicy(AdminAuthConstants.SupportOrAbovePolicy, policy =>
+    {
+        policy.AddAuthenticationSchemes(AdminAuthConstants.AuthenticationScheme);
+        policy.RequireAuthenticatedUser();
+        policy.RequireClaim(AdminAuthConstants.ActorTypeClaim, AdminAuthConstants.AdminActorTypeValue);
+        policy.RequireClaim(AdminAuthConstants.MfaVerifiedClaim, "true");
+        policy.RequireRole(nameof(AdminRole.SuperAdmin), nameof(AdminRole.SupportAgent));
+    })
+    .AddPolicy(AdminAuthConstants.CommercialOrAbovePolicy, policy =>
+    {
+        policy.AddAuthenticationSchemes(AdminAuthConstants.AuthenticationScheme);
+        policy.RequireAuthenticatedUser();
+        policy.RequireClaim(AdminAuthConstants.ActorTypeClaim, AdminAuthConstants.AdminActorTypeValue);
+        policy.RequireClaim(AdminAuthConstants.MfaVerifiedClaim, "true");
+        policy.RequireRole(nameof(AdminRole.SuperAdmin), nameof(AdminRole.CommercialAgent));
     });
 
 builder.Services.AddProblemDetails();
@@ -132,6 +164,8 @@ app.MapGrpcService<LocationGrpcService>();
 app.MapGrpcService<BillingGrpcService>();
 app.MapGrpcService<AdminGrpcService>();
 app.MapGrpcService<ConfigurationGrpcService>();
+app.MapGrpcService<BookmarkGrpcService>();
+app.MapGrpcService<TrendGrpcService>();
 app.MapControllers();
 
 app.Run();

@@ -13,10 +13,9 @@ service EkipApplicationGrpc {
 message ApplyToEkipGrpcRequest {
   string idempotency_key = 1;
   string ekip_id = 2;
-  string applicant_id = 3;
-  int32 join_type = 4;
-  string intro_note = 5;
-  repeated string companion_user_ids = 6;
+  int32 join_type = 3;
+  string intro_note = 4;
+  repeated string companion_user_ids = 5;
 }
 
 message ApplyToEkipGrpcResponse {
@@ -26,7 +25,6 @@ message ApplyToEkipGrpcResponse {
 message ApproveEkipApplicationGrpcRequest {
   string idempotency_key = 1;
   string application_id = 2;
-  string host_user_id = 3;
 }
 
 message ApproveEkipApplicationGrpcResponse {
@@ -36,8 +34,7 @@ message ApproveEkipApplicationGrpcResponse {
 message RejectEkipApplicationGrpcRequest {
   string idempotency_key = 1;
   string application_id = 2;
-  string host_user_id = 3;
-  optional string reason = 4;
+  optional string reason = 3;
 }
 
 message RejectEkipApplicationGrpcResponse {

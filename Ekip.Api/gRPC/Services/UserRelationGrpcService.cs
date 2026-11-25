@@ -1,5 +1,4 @@
-﻿using Ekip.Api.gRPC;
-using Ekip.Api.Grpc.UserRelation;
+﻿using Ekip.Api.Grpc.UserRelation;
 using Ekip.Application.Features.User.Commands.BlockUser;
 using Ekip.Application.Features.User.Commands.RespondFriendRequest;
 using Ekip.Application.Features.User.Commands.SendFriendRequest;
@@ -7,16 +6,18 @@ using Ekip.Application.Features.User.Commands.UnblockUser;
 using Ekip.Application.Features.User.Commands.UnfollowUser;
 using Grpc.Core;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Ekip.Api.gRPC.Services;
 
+[Authorize]
 public sealed class UserRelationGrpcService(ISender sender) : UserRelationGrpc.UserRelationGrpcBase
 {
     public override async Task<UserRelationActionGrpcResponse> SendFriendRequest(
         SendFriendRequestGrpcRequest request,
         ServerCallContext context)
     {
-        var requesterId = Guid.TryParse(request.RequesterId, out var rId) ? rId : Guid.Empty;
+        var requesterId = context.GetAuthenticatedUserId();
         var targetId = Guid.TryParse(request.TargetUserId, out var tId) ? tId : Guid.Empty;
 
         var result = await sender.Send(
@@ -31,7 +32,7 @@ public sealed class UserRelationGrpcService(ISender sender) : UserRelationGrpc.U
         RespondFriendRequestGrpcRequest request,
         ServerCallContext context)
     {
-        var actorId = Guid.TryParse(request.ActorUserId, out var aId) ? aId : Guid.Empty;
+        var actorId = context.GetAuthenticatedUserId();
         var requesterId = Guid.TryParse(request.RequesterId, out var rId) ? rId : Guid.Empty;
 
         var result = await sender.Send(
@@ -46,7 +47,7 @@ public sealed class UserRelationGrpcService(ISender sender) : UserRelationGrpc.U
         UnfollowUserGrpcRequest request,
         ServerCallContext context)
     {
-        var actorId = Guid.TryParse(request.ActorUserId, out var aId) ? aId : Guid.Empty;
+        var actorId = context.GetAuthenticatedUserId();
         var targetId = Guid.TryParse(request.TargetUserId, out var tId) ? tId : Guid.Empty;
 
         var result = await sender.Send(
@@ -61,7 +62,7 @@ public sealed class UserRelationGrpcService(ISender sender) : UserRelationGrpc.U
         BlockUserGrpcRequest request,
         ServerCallContext context)
     {
-        var blockerId = Guid.TryParse(request.BlockerId, out var bId) ? bId : Guid.Empty;
+        var blockerId = context.GetAuthenticatedUserId();
         var targetId = Guid.TryParse(request.TargetUserId, out var tId) ? tId : Guid.Empty;
 
         var result = await sender.Send(
@@ -76,7 +77,7 @@ public sealed class UserRelationGrpcService(ISender sender) : UserRelationGrpc.U
         UnblockUserGrpcRequest request,
         ServerCallContext context)
     {
-        var actorId = Guid.TryParse(request.ActorUserId, out var aId) ? aId : Guid.Empty;
+        var actorId = context.GetAuthenticatedUserId();
         var targetId = Guid.TryParse(request.TargetUserId, out var tId) ? tId : Guid.Empty;
 
         var result = await sender.Send(

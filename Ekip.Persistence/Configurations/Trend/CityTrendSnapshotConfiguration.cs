@@ -30,6 +30,7 @@ public sealed class CityTrendSnapshotConfiguration : IEntityTypeConfiguration<Ci
             .HasForeignKey(x => x.CityId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        builder.HasIndex(x => new { x.CityId, x.CreatedAtUtc, x.Rank });
+        builder.HasIndex(x => new { x.CityId, x.CreatedAtUtc, x.Rank })
+                    .IsDescending(false, true, false);
     }
 }

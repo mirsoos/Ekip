@@ -46,9 +46,9 @@ public sealed class EkipFeedAndDetailsTests(IntegrationTestWebAppFactory factory
         return city.Id;
     }
 
-    private async Task<Guid> CreateEkipHelperAsync(
+    private static async Task<Guid> CreateEkipHelperAsync(
         EkipGrpc.EkipGrpcClient ekipClient,
-        Guid creatorId,
+        string creatorToken,
         Guid cityId,
         string title,
         EkipCategory category,
@@ -62,7 +62,6 @@ public sealed class EkipFeedAndDetailsTests(IntegrationTestWebAppFactory factory
         var req = new CreateEkipGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-            CreatorId = creatorId.ToString("D"),
             Title = title,
             Description = "Rigorous integration test ekip for feed and privacy masking.",
             Category = (int)category,
@@ -84,7 +83,7 @@ public sealed class EkipFeedAndDetailsTests(IntegrationTestWebAppFactory factory
         };
         req.AllowedJoinTypes.Add((int)EkipComposition.Solo);
 
-        var res = await ekipClient.CreateEkipAsync(req);
+        var res = await ekipClient.CreateEkipAsync(req, headers: AuthHeaders(creatorToken));
         return Guid.Parse(res.EkipId);
     }
 
@@ -97,17 +96,17 @@ public sealed class EkipFeedAndDetailsTests(IntegrationTestWebAppFactory factory
         var appClient = new EkipApplicationGrpc.EkipApplicationGrpcClient(channel);
 
         var cityId = await GetOrCreateTestCityIdAsync();
-        var hostId = await RegisterTestUserAsync(userClient, "priv_host");
-        var strangerId = await RegisterTestUserAsync(userClient, "priv_stranger");
-        var pendingId = await RegisterTestUserAsync(userClient, "priv_pending");
-        var approvedId = await RegisterTestUserAsync(userClient, "priv_approved");
+        var (_, hostToken) = await RegisterAndLoginTestUserAsync(userClient, "priv_host");
+        var (_, strangerToken) = await RegisterAndLoginTestUserAsync(userClient, "priv_stranger");
+        var (_, pendingToken) = await RegisterAndLoginTestUserAsync(userClient, "priv_pending");
+        var (approvedId, approvedToken) = await RegisterAndLoginTestUserAsync(userClient, "priv_approved");
 
         const double exactLat = 35.7760;
         const double exactLon = 51.4110;
 
         var ekipId = await CreateEkipHelperAsync(
             ekipClient,
-            hostId,
+            hostToken,
             cityId,
             "Ultra Private Meetup",
             EkipCategory.Entertainment,
@@ -132,26 +131,23 @@ public sealed class EkipFeedAndDetailsTests(IntegrationTestWebAppFactory factory
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
             EkipId = ekipId.ToString("D"),
-            ApplicantId = pendingId.ToString("D"),
             JoinType = (int)EkipComposition.Solo,
             IntroNote = "Pending user trying to peek."
-        });
+        }, headers: AuthHeaders(pendingToken));
 
         var approvedAppId = (await appClient.ApplyToEkipAsync(new ApplyToEkipGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
             EkipId = ekipId.ToString("D"),
-            ApplicantId = approvedId.ToString("D"),
             JoinType = (int)EkipComposition.Solo,
             IntroNote = "Approved member applying."
-        })).ApplicationId;
+        }, headers: AuthHeaders(approvedToken))).ApplicationId;
 
         await appClient.ApproveEkipApplicationAsync(new ApproveEkipApplicationGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-            ApplicationId = approvedAppId,
-            HostUserId = hostId.ToString("D")
-        });
+            ApplicationId = approvedAppId
+        }, headers: AuthHeaders(hostToken));
 
         var guestView = await ekipClient.GetEkipDetailsAsync(new GetEkipDetailsGrpcRequest { EkipId = ekipId.ToString("D") });
         Assert.False(guestView.CanViewExactLocation);
@@ -159,40 +155,32 @@ public sealed class EkipFeedAndDetailsTests(IntegrationTestWebAppFactory factory
         Assert.Equal(publicLat, guestView.Latitude, 5);
         Assert.Equal(publicLon, guestView.Longitude, 5);
 
-        var strangerView = await ekipClient.GetEkipDetailsAsync(new GetEkipDetailsGrpcRequest
-        {
-            EkipId = ekipId.ToString("D"),
-            ViewerUserId = strangerId.ToString("D")
-        });
+        var strangerView = await ekipClient.GetEkipDetailsAsync(
+            new GetEkipDetailsGrpcRequest { EkipId = ekipId.ToString("D") },
+            headers: AuthHeaders(strangerToken));
         Assert.False(strangerView.CanViewExactLocation);
         Assert.False(strangerView.HasAddressDetail);
         Assert.Equal(publicLat, strangerView.Latitude, 5);
         Assert.Equal(publicLon, strangerView.Longitude, 5);
 
-        var pendingView = await ekipClient.GetEkipDetailsAsync(new GetEkipDetailsGrpcRequest
-        {
-            EkipId = ekipId.ToString("D"),
-            ViewerUserId = pendingId.ToString("D")
-        });
+        var pendingView = await ekipClient.GetEkipDetailsAsync(
+            new GetEkipDetailsGrpcRequest { EkipId = ekipId.ToString("D") },
+            headers: AuthHeaders(pendingToken));
         Assert.False(pendingView.CanViewExactLocation);
         Assert.False(pendingView.HasAddressDetail);
         Assert.Equal(publicLat, pendingView.Latitude, 5);
 
-        var hostView = await ekipClient.GetEkipDetailsAsync(new GetEkipDetailsGrpcRequest
-        {
-            EkipId = ekipId.ToString("D"),
-            ViewerUserId = hostId.ToString("D")
-        });
+        var hostView = await ekipClient.GetEkipDetailsAsync(
+            new GetEkipDetailsGrpcRequest { EkipId = ekipId.ToString("D") },
+            headers: AuthHeaders(hostToken));
         Assert.True(hostView.CanViewExactLocation);
         Assert.Equal("Secret Penthouse Apt 4B, Floor 9", hostView.AddressDetail);
         Assert.Equal(exactLat, hostView.Latitude, 5);
         Assert.Equal(exactLon, hostView.Longitude, 5);
 
-        var memberView = await ekipClient.GetEkipDetailsAsync(new GetEkipDetailsGrpcRequest
-        {
-            EkipId = ekipId.ToString("D"),
-            ViewerUserId = approvedId.ToString("D")
-        });
+        var memberView = await ekipClient.GetEkipDetailsAsync(
+            new GetEkipDetailsGrpcRequest { EkipId = ekipId.ToString("D") },
+            headers: AuthHeaders(approvedToken));
         Assert.True(memberView.CanViewExactLocation);
         Assert.Equal("Secret Penthouse Apt 4B, Floor 9", memberView.AddressDetail);
         Assert.Equal(exactLat, memberView.Latitude, 5);
@@ -209,11 +197,9 @@ public sealed class EkipFeedAndDetailsTests(IntegrationTestWebAppFactory factory
             await uow.SaveChangesAsync();
         }
 
-        var leftMemberView = await ekipClient.GetEkipDetailsAsync(new GetEkipDetailsGrpcRequest
-        {
-            EkipId = ekipId.ToString("D"),
-            ViewerUserId = approvedId.ToString("D")
-        });
+        var leftMemberView = await ekipClient.GetEkipDetailsAsync(
+            new GetEkipDetailsGrpcRequest { EkipId = ekipId.ToString("D") },
+            headers: AuthHeaders(approvedToken));
         Assert.False(leftMemberView.CanViewExactLocation);
         Assert.False(leftMemberView.HasAddressDetail);
         Assert.Equal(publicLat, leftMemberView.Latitude, 5);
@@ -231,19 +217,18 @@ public sealed class EkipFeedAndDetailsTests(IntegrationTestWebAppFactory factory
         const double viewerLon = 52.5837;
         var shirazCityId = await CreateIsolatedCityAsync("شیراز", "Shiraz", viewerLat, viewerLon);
 
-        var host1 = await RegisterTestUserAsync(userClient, "feed_h1");
-        var host2 = await RegisterTestUserAsync(userClient, "feed_h2");
-        var host3 = await RegisterTestUserAsync(userClient, "feed_h3");
+        var (_, host1Token) = await RegisterAndLoginTestUserAsync(userClient, "feed_h1");
+        var (_, host2Token) = await RegisterAndLoginTestUserAsync(userClient, "feed_h2");
+        var (_, host3Token) = await RegisterAndLoginTestUserAsync(userClient, "feed_h3");
 
+        var unmoderatedId = await CreateEkipHelperAsync(ekipClient, host1Token, shirazCityId, "Pending AI Ekip", EkipCategory.Entertainment, 29.5920, 52.5837, false, 2);
+        var rejectedId = await CreateEkipHelperAsync(ekipClient, host1Token, shirazCityId, "Rejected Ekip", EkipCategory.Entertainment, 29.5920, 52.5837, false, 2);
+        var expiredId = await CreateEkipHelperAsync(ekipClient, host1Token, shirazCityId, "Expired Deadline Ekip", EkipCategory.Entertainment, 29.5920, 52.5837, false, 2);
 
-        var unmoderatedId = await CreateEkipHelperAsync(ekipClient, host1, shirazCityId, "Pending AI Ekip", EkipCategory.Entertainment, 29.5920, 52.5837, false, 2);
-        var rejectedId = await CreateEkipHelperAsync(ekipClient, host1, shirazCityId, "Rejected Ekip", EkipCategory.Entertainment, 29.5920, 52.5837, false, 2);
-        var expiredId = await CreateEkipHelperAsync(ekipClient, host1, shirazCityId, "Expired Deadline Ekip", EkipCategory.Entertainment, 29.5920, 52.5837, false, 2);
-
-        var nearPrivateId = await CreateEkipHelperAsync(ekipClient, host2, shirazCityId, "Near Private Meetup", EkipCategory.Entertainment, 29.5938, 52.5837, true, 2);
-        var midEducationId = await CreateEkipHelperAsync(ekipClient, host2, shirazCityId, "Mid Education Meetup", EkipCategory.Education, 29.6026, 52.5837, false, 3);
-        var outerRadiusId = await CreateEkipHelperAsync(ekipClient, host2, shirazCityId, "Outer 2.8km Meetup", EkipCategory.Entertainment, 29.6170, 52.5837, false, 4);
-        var far15KmId = await CreateEkipHelperAsync(ekipClient, host3, shirazCityId, "Far 15km Meetup", EkipCategory.Entertainment, 29.7270, 52.5837, false, 5);
+        var nearPrivateId = await CreateEkipHelperAsync(ekipClient, host2Token, shirazCityId, "Near Private Meetup", EkipCategory.Entertainment, 29.5938, 52.5837, true, 2);
+        var midEducationId = await CreateEkipHelperAsync(ekipClient, host2Token, shirazCityId, "Mid Education Meetup", EkipCategory.Education, 29.6026, 52.5837, false, 3);
+        var outerRadiusId = await CreateEkipHelperAsync(ekipClient, host2Token, shirazCityId, "Outer 2.8km Meetup", EkipCategory.Entertainment, 29.6170, 52.5837, false, 4);
+        var far15KmId = await CreateEkipHelperAsync(ekipClient, host3Token, shirazCityId, "Far 15km Meetup", EkipCategory.Entertainment, 29.7270, 52.5837, false, 5);
 
         var nowUtc = DateTime.UtcNow;
         using (var scope = Factory.Services.CreateScope())

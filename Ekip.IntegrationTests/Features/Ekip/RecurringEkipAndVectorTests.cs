@@ -26,13 +26,12 @@ public sealed class RecurringEkipAndVectorTests(IntegrationTestWebAppFactory fac
 
         var nowUtc = DateTime.UtcNow;
         var cityId = await GetOrCreateTestCityIdAsync();
-        var hostId = await RegisterTestUserAsync(userClient, "rec_host");
+        var (hostId, hostToken) = await RegisterAndLoginTestUserAsync(userClient, "rec_host");
 
         var initialEventDate = nowUtc.AddDays(3);
         var createRequest = new CreateEkipGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-            CreatorId = hostId.ToString("D"),
             Title = "Weekly Running Club",
             Description = "Automated weekly running meetup testing pgvector and recurrence.",
             Category = (int)EkipCategory.Entertainment,
@@ -54,8 +53,7 @@ public sealed class RecurringEkipAndVectorTests(IntegrationTestWebAppFactory fac
         };
         createRequest.AllowedJoinTypes.Add((int)EkipComposition.Solo);
 
-        var firstEkipId = Guid.Parse((await ekipClient.CreateEkipAsync(createRequest)).EkipId);
-
+        var firstEkipId = Guid.Parse((await ekipClient.CreateEkipAsync(createRequest, headers: AuthHeaders(hostToken))).EkipId);
         var vectorCreated = await WaitUntilAsync(async () =>
         {
             using var scope = Factory.Services.CreateScope();

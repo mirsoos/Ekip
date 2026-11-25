@@ -328,12 +328,13 @@ public sealed class BillingGrpcService(ISender sender) : BillingGrpc.BillingGrpc
         return response;
     }
 
+    [Authorize(Policy = AdminAuthConstants.CommercialOrAbovePolicy)]
     public override async Task<AdminAdjustWalletGrpcResponse> AdminAdjustWallet(
-        AdminAdjustWalletGrpcRequest request,
-        ServerCallContext context)
+         AdminAdjustWalletGrpcRequest request,
+         ServerCallContext context)
     {
+        var adminId = context.GetAuthenticatedUserId();
         var idempotencyKey = Guid.TryParse(request.IdempotencyKey, out var parsedKey) ? parsedKey : Guid.Empty;
-        var adminId = Guid.TryParse(request.AdminId, out var parsedAdmin) ? parsedAdmin : Guid.Empty;
         var walletId = Guid.TryParse(request.WalletId, out var parsedWallet) ? parsedWallet : Guid.Empty;
 
         var command = new AdminAdjustWalletCommand(
@@ -349,12 +350,13 @@ public sealed class BillingGrpcService(ISender sender) : BillingGrpc.BillingGrpc
         return new AdminAdjustWalletGrpcResponse { BalanceAfter = (double)balanceAfter };
     }
 
+    [Authorize(Policy = AdminAuthConstants.CommercialOrAbovePolicy)]
     public override async Task<RefundPaymentGrpcResponse> RefundPayment(
         RefundPaymentGrpcRequest request,
         ServerCallContext context)
     {
+        var adminId = context.GetAuthenticatedUserId();
         var idempotencyKey = Guid.TryParse(request.IdempotencyKey, out var parsedKey) ? parsedKey : Guid.Empty;
-        var adminId = Guid.TryParse(request.AdminId, out var parsedAdmin) ? parsedAdmin : Guid.Empty;
         var paymentId = Guid.TryParse(request.PaymentId, out var parsedPayment) ? parsedPayment : Guid.Empty;
 
         var command = new RefundPaymentCommand(

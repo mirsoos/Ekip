@@ -1,0 +1,72 @@
+syntax = "proto3";
+
+option csharp_namespace = "Ekip.Api.Grpc.Bookmark";
+
+package ekip.bookmark.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service BookmarkGrpc {
+  rpc SaveEkip (SaveEkipGrpcRequest) returns (SaveEkipGrpcResponse);
+  rpc UnsaveEkip (UnsaveEkipGrpcRequest) returns (BookmarkOperationGrpcResponse);
+  rpc GetMySavedEkips (GetMySavedEkipsGrpcRequest) returns (GetMySavedEkipsGrpcResponse);
+}
+
+message SaveEkipGrpcRequest {
+  string ekip_id = 1;
+}
+
+message SaveEkipGrpcResponse {
+  string bookmark_id = 1;
+}
+
+message UnsaveEkipGrpcRequest {
+  string ekip_id = 1;
+}
+
+message BookmarkOperationGrpcResponse {
+  bool success = 1;
+}
+
+message GetMySavedEkipsGrpcRequest {
+  optional string cursor = 1;
+  int32 page_size = 2;
+}
+
+message SavedEkipFeedItemGrpcDto {
+  string id = 1;
+  string creator_id = 2;
+  string creator_username = 3;
+  optional string creator_avatar_asset_id = 4;
+  string title = 5;
+  int32 category = 6;
+  string sub_category = 7;
+  string city_id = 8;
+  string location_name = 9;
+  bool is_details_private = 10;
+  double public_latitude = 11;
+  double public_longitude = 12;
+  int32 host_composition = 13;
+  int32 min_members = 14;
+  optional int32 max_members = 15;
+  int32 approved_members_count = 16;
+  double duration_hours = 17;
+  optional double estimated_cost = 18;
+  google.protobuf.Timestamp event_date_time_utc = 19;
+  google.protobuf.Timestamp join_deadline_utc = 20;
+  int32 lifecycle_status = 21;
+  repeated string tags = 22;
+  optional string cover_media_asset_id = 23;
+}
+
+message SavedEkipItemGrpcDto {
+  string bookmark_id = 1;
+  google.protobuf.Timestamp saved_at_utc = 2;
+  SavedEkipFeedItemGrpcDto ekip = 3;
+}
+
+message GetMySavedEkipsGrpcResponse {
+  repeated SavedEkipItemGrpcDto items = 1;
+  optional string next_cursor = 2;
+  bool has_more = 3;
+}

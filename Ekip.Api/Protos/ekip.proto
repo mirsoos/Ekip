@@ -15,59 +15,56 @@ service EkipGrpc {
 
 message CreateEkipGrpcRequest {
   string idempotency_key = 1;
-  string creator_id = 2;
-  string title = 3;
-  string description = 4;
-  int32 category = 5;
-  string sub_category = 6;
-  string city_id = 7;
-  string location_name = 8;
-  string address_detail = 9;
-  double latitude = 10;
-  double longitude = 11;
-  bool is_details_private = 12;
-  int32 host_composition = 13;
-  int32 min_members = 14;
-  optional int32 max_members = 15;
-  string event_date_time_utc = 16;
-  string join_deadline_utc = 17;
-  repeated int32 allowed_join_types = 18;
-  int32 target_gender = 19;
-  optional int32 min_age = 20;
-  optional int32 max_age = 21;
-  optional int32 min_level = 22;
-  optional double min_public_score = 23;
-  optional int32 min_honor = 24;
-  bool premium_only = 25;
-  bool is_auto_accept = 26;
-  optional double estimated_cost = 27;
-  optional string recurring_ekip_id = 28;
-  optional string sponsored_place_id = 29;
-  repeated string host_companion_user_ids = 30;
-  repeated string tags = 31;
-  repeated string media_asset_ids = 32;
-  double duration_hours = 33;
+  string title = 2;
+  string description = 3;
+  int32 category = 4;
+  string sub_category = 5;
+  string city_id = 6;
+  string location_name = 7;
+  string address_detail = 8;
+  double latitude = 9;
+  double longitude = 10;
+  bool is_details_private = 11;
+  int32 host_composition = 12;
+  int32 min_members = 13;
+  optional int32 max_members = 14;
+  string event_date_time_utc = 15;
+  string join_deadline_utc = 16;
+  repeated int32 allowed_join_types = 17;
+  int32 target_gender = 18;
+  optional int32 min_age = 19;
+  optional int32 max_age = 20;
+  optional int32 min_level = 21;
+  optional double min_public_score = 22;
+  optional int32 min_honor = 23;
+  bool premium_only = 24;
+  bool is_auto_accept = 25;
+  optional double estimated_cost = 26;
+  optional string recurring_ekip_id = 27;
+  optional string sponsored_place_id = 28;
+  repeated string host_companion_user_ids = 29;
+  repeated string tags = 30;
+  repeated string media_asset_ids = 31;
+  double duration_hours = 32;
+}
+
+message CheckInMemberGrpcRequest {
+  string idempotency_key = 1;
+  string ekip_id = 2;
+  double latitude = 3;
+  double longitude = 4;
+}
+
+message GetEkipDetailsGrpcRequest {
+  string ekip_id = 1;
 }
 
 message CreateEkipGrpcResponse {
   string ekip_id = 1;
 }
 
-message CheckInMemberGrpcRequest {
-  string idempotency_key = 1;
-  string ekip_id = 2;
-  string user_id = 3;
-  double latitude = 4;
-  double longitude = 5;
-}
-
 message CheckInMemberGrpcResponse {
   bool success = 1;
-}
-
-message GetEkipDetailsGrpcRequest {
-  string ekip_id = 1;
-  optional string viewer_user_id = 2;
 }
 
 message EkipJoinCriteriaGrpcDto {

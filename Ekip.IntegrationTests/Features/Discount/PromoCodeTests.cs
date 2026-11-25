@@ -95,7 +95,7 @@ public sealed class PromoCodeTests(IntegrationTestWebAppFactory factory)
         var promoClient = new PromoCodeGrpc.PromoCodeGrpcClient(channel);
         var notifClient = new NotificationGrpc.NotificationGrpcClient(channel);
 
-        var vipUser = await RegisterTestUserAsync(userClient, "promo_vip");
+        var (vipUser, vipToken) = await RegisterAndLoginTestUserAsync(userClient, "promo_vip");
         var intruder = await RegisterTestUserAsync(userClient, "promo_intruder");
         var code = $"VIP_{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
 
@@ -111,13 +111,12 @@ public sealed class PromoCodeTests(IntegrationTestWebAppFactory factory)
         var promoId = Guid.Parse(createRes.PromoCodeId);
 
         // 1. Event-driven PromoCodeCreatedNotificationConsumer delivers gift notification to vipUser
+        // 1. Event-driven PromoCodeCreatedNotificationConsumer delivers gift notification to vipUser
         var giftNotifDelivered = await WaitUntilAsync(async () =>
         {
-            var list = await notifClient.GetUserNotificationsAsync(new GetUserNotificationsGrpcRequest
-            {
-                UserId = vipUser.ToString("D"),
-                UnreadOnly = true
-            });
+            var list = await notifClient.GetUserNotificationsAsync(
+                new GetUserNotificationsGrpcRequest { UnreadOnly = true },
+                headers: AuthHeaders(vipToken));
             return list.Items.Any(n =>
                 n.Type == (int)NotificationType.PromoCodeGiftReceived &&
                 n.ReferenceEntityId == promoId.ToString("D"));

@@ -16,117 +16,117 @@ public sealed class UserProfileTests(IntegrationTestWebAppFactory factory)
         using var channel = CreateGrpcChannel();
         var userClient = new UserGrpc.UserGrpcClient(channel);
 
-        var userId = (await RegisterTestUserAsync(userClient, "profile_task")).ToString("D");
+        var (userGuid, token) = await RegisterAndLoginTestUserAsync(userClient, "profile_task");
+        var userId = userGuid.ToString("D");
 
         await userClient.SetMoodWidgetAsync(new SetMoodWidgetGrpcRequest
         {
-            UserId = userId,
             MoodEmoji = "🎨",
             MoodDescription = "Poetry and Art",
             MoodColor = "#336699"
-        });
+        }, headers: AuthHeaders(token));
 
-        var profileWithMood = await userClient.GetUserProfileAsync(new GetUserProfileGrpcRequest { UserId = userId });
+        var profileWithMood = await userClient.GetUserProfileAsync(
+            new GetUserProfileGrpcRequest { UserId = userId },
+            headers: AuthHeaders(token));
         Assert.Equal("🎨", profileWithMood.MoodWidget?.MoodEmoji);
 
-        await userClient.SetMoodWidgetAsync(new SetMoodWidgetGrpcRequest { UserId = userId, ClearMood = true });
-        var profileNoMood = await userClient.GetUserProfileAsync(new GetUserProfileGrpcRequest { UserId = userId });
+        await userClient.SetMoodWidgetAsync(
+            new SetMoodWidgetGrpcRequest { ClearMood = true },
+            headers: AuthHeaders(token));
+        var profileNoMood = await userClient.GetUserProfileAsync(
+            new GetUserProfileGrpcRequest { UserId = userId },
+            headers: AuthHeaders(token));
         Assert.Null(profileNoMood.MoodWidget);
 
         await userClient.UpdateUserInterestsAsync(new UpdateUserInterestsGrpcRequest
         {
-            UserId = userId,
             Interests = { "Poetry", "poetry", " POETRY ", "Nature" }
-        });
+        }, headers: AuthHeaders(token));
 
-        var profileInterests = await userClient.GetUserProfileAsync(new GetUserProfileGrpcRequest { UserId = userId });
+        var profileInterests = await userClient.GetUserProfileAsync(
+            new GetUserProfileGrpcRequest { UserId = userId },
+            headers: AuthHeaders(token));
         Assert.Equal(2, profileInterests.Interests.Count);
         Assert.Equal(["Poetry", "Nature"], profileInterests.Interests);
 
         await userClient.UpdateUserSocialLinksAsync(new UpdateUserSocialLinksGrpcRequest
         {
-            UserId = userId,
             SocialLinks =
             {
                 new SocialLinkGrpcDto { Platform = "github", Url = "https://github.com/ekipdev" },
                 new SocialLinkGrpcDto { Platform = "linkedin", Url = "https://linkedin.com/in/ekipdev" }
             }
-        });
+        }, headers: AuthHeaders(token));
 
-        var profileSocial = await userClient.GetUserProfileAsync(new GetUserProfileGrpcRequest { UserId = userId });
+        var profileSocial = await userClient.GetUserProfileAsync(
+            new GetUserProfileGrpcRequest { UserId = userId },
+            headers: AuthHeaders(token));
         Assert.Equal(2, profileSocial.SocialLinks.Count);
 
-        // ۴. مشخصات فردی
         await userClient.UpdateProfileDetailsAsync(new UpdateProfileDetailsGrpcRequest
         {
-            UserId = userId,
             FirstName = "Sohrab-Ali",
             LastName = "Sepehri-Nia",
             Bio = "Water, foot of the poplar, clean air.",
             JobTitle = "Poet & Painter",
             MbtiTypes = (int)PersonalMbtiTypes.INFP
-        });
+        }, headers: AuthHeaders(token));
 
-        var finalProfile = await userClient.GetUserProfileAsync(new GetUserProfileGrpcRequest { UserId = userId });
-        Assert.Equal("Sohrab-Ali", finalProfile.FirstName);
+        var finalProfile = await userClient.GetUserProfileAsync(
+            new GetUserProfileGrpcRequest { UserId = userId },
+            headers: AuthHeaders(token));
         Assert.Equal("Sohrab-Ali", finalProfile.FirstName);
         Assert.Equal("Water, foot of the poplar, clean air.", finalProfile.Bio);
         Assert.Equal((int)PersonalMbtiTypes.INFP, finalProfile.MbtiTypes);
     }
 
     [Fact]
-    public async Task UserProfile_BoundaryViolationsAndInvalidInputs_ShouldStrictlyFail()
+    public async Task UserProfile_BoundaryViolationsAndUnauthorizedAccess_ShouldStrictlyFail()
     {
         using var channel = CreateGrpcChannel();
         var userClient = new UserGrpc.UserGrpcClient(channel);
 
-        var validUserId = (await RegisterTestUserAsync(userClient, "boundary")).ToString("D");
+        var (validUserGuid, token) = await RegisterAndLoginTestUserAsync(userClient, "boundary");
 
-        var badIdEx = await Assert.ThrowsAsync<RpcException>(async () =>
+        var unauthEx = await Assert.ThrowsAsync<RpcException>(async () =>
         {
-            await userClient.SetMoodWidgetAsync(new SetMoodWidgetGrpcRequest
-            {
-                UserId = "invalid-guid",
-                MoodEmoji = "🔥"
-            });
+            await userClient.GetUserProfileAsync(new GetUserProfileGrpcRequest { UserId = validUserGuid.ToString("D") });
         });
-        AssertRpcError(badIdEx, StatusCode.InvalidArgument, "USER.INVALID_USER_ID");
+        Assert.Equal(StatusCode.Unauthenticated, unauthEx.StatusCode);
 
         var notFoundEx = await Assert.ThrowsAsync<RpcException>(async () =>
         {
-            await userClient.SetMoodWidgetAsync(new SetMoodWidgetGrpcRequest
-            {
-                UserId = Guid.CreateVersion7().ToString("D"),
-                MoodEmoji = "🔥"
-            });
+            await userClient.GetUserProfileAsync(
+                new GetUserProfileGrpcRequest { UserId = Guid.CreateVersion7().ToString("D") },
+                headers: AuthHeaders(token));
         });
-        AssertRpcError(notFoundEx, StatusCode.NotFound, "USER.PROFILE_NOT_FOUND");
-
+        AssertRpcError(notFoundEx, StatusCode.NotFound, "USER.NOT_FOUND");
         var tooManyTags = Enumerable.Range(1, 21).Select(i => $"Tag_{i}").ToList();
         var tooManyInterestsEx = await Assert.ThrowsAsync<RpcException>(async () =>
         {
-            var req = new UpdateUserInterestsGrpcRequest { UserId = validUserId };
+            var req = new UpdateUserInterestsGrpcRequest();
             req.Interests.AddRange(tooManyTags);
-            await userClient.UpdateUserInterestsAsync(req);
+            await userClient.UpdateUserInterestsAsync(req, headers: AuthHeaders(token));
         });
         AssertRpcError(tooManyInterestsEx, StatusCode.InvalidArgument, "USER.TOO_MANY_INTERESTS");
 
         var invalidTagEx = await Assert.ThrowsAsync<RpcException>(async () =>
         {
-            var req = new UpdateUserInterestsGrpcRequest { UserId = validUserId };
+            var req = new UpdateUserInterestsGrpcRequest();
             req.Interests.AddRange(["ValidTag", "   ", ""]);
-            await userClient.UpdateUserInterestsAsync(req);
+            await userClient.UpdateUserInterestsAsync(req, headers: AuthHeaders(token));
         });
         AssertRpcError(invalidTagEx, StatusCode.InvalidArgument, "USER.INVALID_INTEREST");
 
         var tooManyLinksEx = await Assert.ThrowsAsync<RpcException>(async () =>
         {
-            var req = new UpdateUserSocialLinksGrpcRequest { UserId = validUserId };
+            var req = new UpdateUserSocialLinksGrpcRequest();
             for (var i = 1; i <= 11; i++)
             {
                 req.SocialLinks.Add(new SocialLinkGrpcDto { Platform = $"platform_{i}", Url = $"https://link_{i}.com" });
             }
-            await userClient.UpdateUserSocialLinksAsync(req);
+            await userClient.UpdateUserSocialLinksAsync(req, headers: AuthHeaders(token));
         });
         AssertRpcError(tooManyLinksEx, StatusCode.InvalidArgument, "USER.TOO_MANY_SOCIAL_LINKS");
 
@@ -134,10 +134,9 @@ public sealed class UserProfileTests(IntegrationTestWebAppFactory factory)
         {
             await userClient.UpdateProfileDetailsAsync(new UpdateProfileDetailsGrpcRequest
             {
-                UserId = validUserId,
                 FirstName = "   ",
                 LastName = "ValidLastName"
-            });
+            }, headers: AuthHeaders(token));
         });
         AssertRpcError(invalidNameEx, StatusCode.InvalidArgument, "USER.INVALID_FIRST_NAME");
     }

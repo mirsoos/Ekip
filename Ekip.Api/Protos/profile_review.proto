@@ -11,10 +11,9 @@ service ProfileReviewGrpc {
 message SubmitProfileReviewGrpcRequest {
   string idempotency_key = 1;
   string ekip_id = 2;
-  string author_user_id = 3;
-  string target_user_id = 4;
-  int32 score = 5;
-  optional string comment_text = 6;
+  string target_user_id = 3;
+  int32 score = 4;
+  optional string comment_text = 5;
 }
 
 message SubmitProfileReviewGrpcResponse {

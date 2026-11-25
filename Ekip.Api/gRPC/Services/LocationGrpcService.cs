@@ -14,6 +14,7 @@ using Ekip.Application.Features.Location.Queries.GetProvincesByCountry;
 using Ekip.Application.Features.Location.Queries.SearchCities;
 using Grpc.Core;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Ekip.Api.gRPC.Services;
 
@@ -153,6 +154,7 @@ public sealed class LocationGrpcService(ISender sender) : LocationGrpc.LocationG
         };
     }
 
+    [Authorize(Policy = AdminAuthConstants.CommercialOrAbovePolicy)]
     public override async Task<CreateCountryGrpcResponse> CreateCountry(
         CreateCountryGrpcRequest request,
         ServerCallContext context)
@@ -173,6 +175,7 @@ public sealed class LocationGrpcService(ISender sender) : LocationGrpc.LocationG
         return new CreateCountryGrpcResponse { CountryId = countryId.ToString("D") };
     }
 
+    [Authorize(Policy = AdminAuthConstants.CommercialOrAbovePolicy)]
     public override async Task<UpdateLocationGrpcResponse> UpdateCountry(
         UpdateCountryGrpcRequest request,
         ServerCallContext context)
@@ -198,6 +201,7 @@ public sealed class LocationGrpcService(ISender sender) : LocationGrpc.LocationG
         return new UpdateLocationGrpcResponse { Success = true };
     }
 
+    [Authorize(Policy = AdminAuthConstants.CommercialOrAbovePolicy)]
     public override async Task<CreateProvinceGrpcResponse> CreateProvince(
         CreateProvinceGrpcRequest request,
         ServerCallContext context)
@@ -219,6 +223,7 @@ public sealed class LocationGrpcService(ISender sender) : LocationGrpc.LocationG
         return new CreateProvinceGrpcResponse { ProvinceId = provinceId.ToString("D") };
     }
 
+    [Authorize(Policy = AdminAuthConstants.CommercialOrAbovePolicy)]
     public override async Task<UpdateLocationGrpcResponse> UpdateProvince(
         UpdateProvinceGrpcRequest request,
         ServerCallContext context)
@@ -240,6 +245,7 @@ public sealed class LocationGrpcService(ISender sender) : LocationGrpc.LocationG
         return new UpdateLocationGrpcResponse { Success = true };
     }
 
+    [Authorize(Policy = AdminAuthConstants.CommercialOrAbovePolicy)]
     public override async Task<CreateCityGrpcResponse> CreateCity(
         CreateCityGrpcRequest request,
         ServerCallContext context)
@@ -269,6 +275,7 @@ public sealed class LocationGrpcService(ISender sender) : LocationGrpc.LocationG
         return new CreateCityGrpcResponse { CityId = cityId.ToString("D") };
     }
 
+    [Authorize(Policy = AdminAuthConstants.CommercialOrAbovePolicy)]
     public override async Task<UpdateLocationGrpcResponse> UpdateCity(
         UpdateCityGrpcRequest request,
         ServerCallContext context)

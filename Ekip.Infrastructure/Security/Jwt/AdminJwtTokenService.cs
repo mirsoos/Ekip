@@ -67,7 +67,7 @@ internal sealed class AdminJwtTokenService : IAdminTokenService
             ["actor_type"] = "admin",
             ["role"] = role.ToString(),
             ["token_version"] = tokenVersion,
-            ["mfa_verified"] = isMfaVerified
+            ["mfa_verified"] = isMfaVerified ? "true" : "false",
         };
 
         if (permissions is { Count: > 0 })

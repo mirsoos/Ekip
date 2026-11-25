@@ -41,7 +41,7 @@ public sealed class ConfigurationGrpcService(ISender sender) : ConfigurationGrpc
         return MapPublicSetting(result.GetValueOrThrowRpc());
     }
 
-    [Authorize(Policy = AdminAuthConstants.AdminOnlyPolicy)]
+    [Authorize(Policy = AdminAuthConstants.AdminMfaPolicy)]
     public override async Task<GetAllSettingsGrpcResponse> GetAllSettings(
         GetAllSettingsGrpcRequest request,
         ServerCallContext context)
@@ -84,7 +84,7 @@ public sealed class ConfigurationGrpcService(ISender sender) : ConfigurationGrpc
         return response;
     }
 
-    [Authorize(Policy = AdminAuthConstants.SuperAdminOnlyPolicy)]
+    [Authorize(Policy = AdminAuthConstants.SuperAdminMfaPolicy)]
     public override async Task<UpsertSystemSettingGrpcResponse> UpsertSystemSetting(
         UpsertSystemSettingGrpcRequest request,
         ServerCallContext context)
@@ -107,7 +107,7 @@ public sealed class ConfigurationGrpcService(ISender sender) : ConfigurationGrpc
         return new UpsertSystemSettingGrpcResponse { SettingId = settingId.ToString("D") };
     }
 
-    [Authorize(Policy = AdminAuthConstants.SuperAdminOnlyPolicy)]
+    [Authorize(Policy = AdminAuthConstants.SuperAdminMfaPolicy)]
     public override async Task<ConfigurationOperationGrpcResponse> DeleteSystemSetting(
         DeleteSystemSettingGrpcRequest request,
         ServerCallContext context)

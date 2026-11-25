@@ -14,8 +14,7 @@ service NotificationGrpc {
 }
 
 message MarkNotificationAsReadGrpcRequest {
-  string user_id = 1;
-  string notification_id = 2;
+  string notification_id = 1;
 }
 
 message NotificationActionGrpcResponse {
@@ -23,7 +22,6 @@ message NotificationActionGrpcResponse {
 }
 
 message MarkAllNotificationsAsReadGrpcRequest {
-  string user_id = 1;
 }
 
 message MarkAllNotificationsAsReadGrpcResponse {
@@ -31,10 +29,9 @@ message MarkAllNotificationsAsReadGrpcResponse {
 }
 
 message GetUserNotificationsGrpcRequest {
-  string user_id = 1;
-  bool unread_only = 2;
-  optional string cursor = 3;
-  optional int32 page_size = 4;
+  bool unread_only = 1;
+  optional string cursor = 2;
+  optional int32 page_size = 3;
 }
 
 message NotificationItemGrpcDto {
@@ -58,7 +55,6 @@ message GetUserNotificationsGrpcResponse {
 }
 
 message GetUnreadNotificationsCountGrpcRequest {
-  string user_id = 1;
 }
 
 message GetUnreadNotificationsCountGrpcResponse {

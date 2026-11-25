@@ -58,7 +58,7 @@ public sealed class AdminGrpcService(ISender sender) : AdminGrpc.AdminGrpcBase
         return MapTokens(result.GetValueOrThrowRpc());
     }
 
-    [Authorize(Policy = AdminAuthConstants.AdminOnlyPolicy)]
+    [Authorize(Policy = AdminAuthConstants.AdminBasicPolicy)]
     public override async Task<AdminOperationGrpcResponse> AdminLogout(
         AdminLogoutGrpcRequest request,
         ServerCallContext context)
@@ -72,7 +72,7 @@ public sealed class AdminGrpcService(ISender sender) : AdminGrpc.AdminGrpcBase
         return new AdminOperationGrpcResponse { Success = true };
     }
 
-    [Authorize(Policy = AdminAuthConstants.AdminOnlyPolicy)]
+    [Authorize(Policy = AdminAuthConstants.AdminBasicPolicy)]
     public override async Task<SetupAdminTwoFactorGrpcResponse> SetupAdminTwoFactor(
         SetupAdminTwoFactorGrpcRequest request,
         ServerCallContext context)
@@ -89,7 +89,7 @@ public sealed class AdminGrpcService(ISender sender) : AdminGrpc.AdminGrpcBase
         };
     }
 
-    [Authorize(Policy = AdminAuthConstants.AdminOnlyPolicy)]
+    [Authorize(Policy = AdminAuthConstants.AdminBasicPolicy)]
     public override async Task<AdminOperationGrpcResponse> ActivateAdminTwoFactor(
         ActivateAdminTwoFactorGrpcRequest request,
         ServerCallContext context)
@@ -104,7 +104,7 @@ public sealed class AdminGrpcService(ISender sender) : AdminGrpc.AdminGrpcBase
         return new AdminOperationGrpcResponse { Success = true };
     }
 
-    [Authorize(Policy = AdminAuthConstants.AdminOnlyPolicy)]
+    [Authorize(Policy = AdminAuthConstants.AdminBasicPolicy)]
     public override async Task<AdminAccountGrpcDto> GetCurrentAdminProfile(
         GetCurrentAdminProfileGrpcRequest request,
         ServerCallContext context)
@@ -136,7 +136,7 @@ public sealed class AdminGrpcService(ISender sender) : AdminGrpc.AdminGrpcBase
         return response;
     }
 
-    [Authorize(Policy = AdminAuthConstants.AdminOnlyPolicy)]
+    [Authorize(Policy = AdminAuthConstants.ModeratorOrAbovePolicy)]
     public override async Task<AdminOperationGrpcResponse> ChangeUserAccountStatus(
         ChangeUserAccountStatusGrpcRequest request,
         ServerCallContext context)
@@ -159,7 +159,7 @@ public sealed class AdminGrpcService(ISender sender) : AdminGrpc.AdminGrpcBase
         return new AdminOperationGrpcResponse { Success = true };
     }
 
-    [Authorize(Policy = AdminAuthConstants.AdminOnlyPolicy)]
+    [Authorize(Policy = AdminAuthConstants.AdminMfaPolicy)]
     public override async Task<GetAdminAuditLogsGrpcResponse> GetAdminAuditLogs(
         GetAdminAuditLogsGrpcRequest request,
         ServerCallContext context)
@@ -209,7 +209,7 @@ public sealed class AdminGrpcService(ISender sender) : AdminGrpc.AdminGrpcBase
         return response;
     }
 
-    [Authorize(Policy = AdminAuthConstants.SuperAdminOnlyPolicy)]
+    [Authorize(Policy = AdminAuthConstants.SuperAdminMfaPolicy)]
     public override async Task<CreateAdminAccountGrpcResponse> CreateAdminAccount(
         CreateAdminAccountGrpcRequest request,
         ServerCallContext context)
@@ -236,7 +236,7 @@ public sealed class AdminGrpcService(ISender sender) : AdminGrpc.AdminGrpcBase
         return new CreateAdminAccountGrpcResponse { AdminId = newAdminId.ToString("D") };
     }
 
-    [Authorize(Policy = AdminAuthConstants.SuperAdminOnlyPolicy)]
+    [Authorize(Policy = AdminAuthConstants.SuperAdminMfaPolicy)]
     public override async Task<AdminOperationGrpcResponse> UpdateAdminAccess(
         UpdateAdminAccessGrpcRequest request,
         ServerCallContext context)
@@ -262,7 +262,7 @@ public sealed class AdminGrpcService(ISender sender) : AdminGrpc.AdminGrpcBase
         return new AdminOperationGrpcResponse { Success = true };
     }
 
-    [Authorize(Policy = AdminAuthConstants.SuperAdminOnlyPolicy)]
+    [Authorize(Policy = AdminAuthConstants.SuperAdminMfaPolicy)]
     public override async Task<AdminOperationGrpcResponse> DeactivateAdminAccount(
         DeactivateAdminAccountGrpcRequest request,
         ServerCallContext context)
@@ -284,7 +284,7 @@ public sealed class AdminGrpcService(ISender sender) : AdminGrpc.AdminGrpcBase
         return new AdminOperationGrpcResponse { Success = true };
     }
 
-    [Authorize(Policy = AdminAuthConstants.SuperAdminOnlyPolicy)]
+    [Authorize(Policy = AdminAuthConstants.SuperAdminMfaPolicy)]
     public override async Task<RevokeAllAdminSessionsGrpcResponse> RevokeAllAdminSessions(
         RevokeAllAdminSessionsGrpcRequest request,
         ServerCallContext context)

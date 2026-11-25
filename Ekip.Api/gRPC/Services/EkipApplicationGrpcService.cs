@@ -1,30 +1,29 @@
-﻿using Ekip.Api.gRPC;
-using Ekip.Api.Grpc.EkipApplication;
+﻿using Ekip.Api.Grpc.EkipApplication;
 using Ekip.Application.Features.EkipApplication.Commands.ApplyToEkip;
 using Ekip.Application.Features.EkipApplication.Commands.ApproveEkipApplication;
 using Ekip.Application.Features.EkipApplication.Commands.RejectEkipApplication;
 using Ekip.Domain.Enums.Ekip;
 using Grpc.Core;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Ekip.Api.gRPC.Services;
 
+[Authorize]
 public sealed class EkipApplicationGrpcService(ISender sender) : EkipApplicationGrpc.EkipApplicationGrpcBase
 {
     public override async Task<ApplyToEkipGrpcResponse> ApplyToEkip(
         ApplyToEkipGrpcRequest request,
         ServerCallContext context)
     {
+        var applicantId = context.GetAuthenticatedUserId();
+
         var idempotencyKey = Guid.TryParse(request.IdempotencyKey, out var parsedKey)
             ? parsedKey
             : Guid.Empty;
 
         var ekipId = Guid.TryParse(request.EkipId, out var parsedEkipId)
             ? parsedEkipId
-            : Guid.Empty;
-
-        var applicantId = Guid.TryParse(request.ApplicantId, out var parsedApplicantId)
-            ? parsedApplicantId
             : Guid.Empty;
 
         var companionIds = request.CompanionUserIds
@@ -53,16 +52,14 @@ public sealed class EkipApplicationGrpcService(ISender sender) : EkipApplication
         ApproveEkipApplicationGrpcRequest request,
         ServerCallContext context)
     {
+        var hostUserId = context.GetAuthenticatedUserId();
+
         var idempotencyKey = Guid.TryParse(request.IdempotencyKey, out var parsedKey)
             ? parsedKey
             : Guid.Empty;
 
         var applicationId = Guid.TryParse(request.ApplicationId, out var parsedAppId)
             ? parsedAppId
-            : Guid.Empty;
-
-        var hostUserId = Guid.TryParse(request.HostUserId, out var parsedHostId)
-            ? parsedHostId
             : Guid.Empty;
 
         var command = new ApproveEkipApplicationCommand(
@@ -83,16 +80,14 @@ public sealed class EkipApplicationGrpcService(ISender sender) : EkipApplication
         RejectEkipApplicationGrpcRequest request,
         ServerCallContext context)
     {
+        var hostUserId = context.GetAuthenticatedUserId();
+
         var idempotencyKey = Guid.TryParse(request.IdempotencyKey, out var parsedKey)
             ? parsedKey
             : Guid.Empty;
 
         var applicationId = Guid.TryParse(request.ApplicationId, out var parsedAppId)
             ? parsedAppId
-            : Guid.Empty;
-
-        var hostUserId = Guid.TryParse(request.HostUserId, out var parsedHostId)
-            ? parsedHostId
             : Guid.Empty;
 
         var command = new RejectEkipApplicationCommand(

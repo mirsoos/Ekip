@@ -13,29 +13,24 @@ service UserRelationGrpc {
 }
 
 message SendFriendRequestGrpcRequest {
-  string requester_id = 1;
-  string target_user_id = 2;
+  string target_user_id = 1;
 }
 
 message RespondFriendRequestGrpcRequest {
-  string actor_user_id = 1;
-  string requester_id = 2;
-  bool accept = 3;
+  string requester_id = 1;
+  bool accept = 2;
 }
 
 message UnfollowUserGrpcRequest {
-  string actor_user_id = 1;
-  string target_user_id = 2;
+  string target_user_id = 1;
 }
 
 message BlockUserGrpcRequest {
-  string blocker_id = 1;
-  string target_user_id = 2;
+  string target_user_id = 1;
 }
 
 message UnblockUserGrpcRequest {
-  string actor_user_id = 1;
-  string target_user_id = 2;
+  string target_user_id = 1;
 }
 
 message UserRelationActionGrpcResponse {

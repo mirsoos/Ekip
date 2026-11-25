@@ -29,13 +29,12 @@ public sealed class ApplyToEkipTests(IntegrationTestWebAppFactory factory)
 
         var nowUtc = DateTime.UtcNow;
         var cityId = await GetOrCreateTestCityIdAsync();
-        var hostId = await RegisterTestUserAsync(userClient, "host_cap");
+        var (hostId, hostToken) = await RegisterAndLoginTestUserAsync(userClient, "host_cap");
 
         const int totalCapacity = 3;
         var createEkipRequest = new CreateEkipGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-            CreatorId = hostId.ToString("D"),
             Title = "Limited Capacity Boardgame Session",
             Description = "Only 2 spots available! Highly competitive seats.",
             Category = (int)EkipCategory.Entertainment,
@@ -58,23 +57,22 @@ public sealed class ApplyToEkipTests(IntegrationTestWebAppFactory factory)
         };
         createEkipRequest.AllowedJoinTypes.Add((int)EkipComposition.Solo);
 
-        var ekipResponse = await ekipClient.CreateEkipAsync(createEkipRequest);
+        var ekipResponse = await ekipClient.CreateEkipAsync(createEkipRequest, headers: AuthHeaders(hostToken));
         var ekipId = Guid.Parse(ekipResponse.EkipId);
 
         const int applicantsCount = 10;
         var applicantTasks = Enumerable.Range(1, applicantsCount)
-            .Select(i => RegisterTestUserAsync(userClient, $"app_{i}", Gender.Female, "1997-08-15"));
-        var applicantIds = await Task.WhenAll(applicantTasks);
+            .Select(i => RegisterAndLoginTestUserAsync(userClient, $"app_{i}", Gender.Female, "1997-08-15"));
+        var applicants = await Task.WhenAll(applicantTasks);
 
-        var applyTasks = applicantIds.Select(applicantId =>
+        var applyTasks = applicants.Select(applicant =>
             applicationClient.ApplyToEkipAsync(new ApplyToEkipGrpcRequest
             {
                 IdempotencyKey = Guid.CreateVersion7().ToString("D"),
                 EkipId = ekipId.ToString("D"),
-                ApplicantId = applicantId.ToString("D"),
                 JoinType = (int)EkipComposition.Solo,
                 IntroNote = "I am a passionate strategic boardgamer ready to join!"
-            }).ResponseAsync);
+            }, headers: AuthHeaders(applicant.AccessToken)).ResponseAsync);
 
         var applyResponses = await Task.WhenAll(applyTasks);
         Assert.Equal(applicantsCount, applyResponses.Length);

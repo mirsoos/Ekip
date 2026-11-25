@@ -24,14 +24,13 @@ public sealed class MemberCheckInTests(IntegrationTestWebAppFactory factory)
 
         var nowUtc = DateTime.UtcNow;
         var cityId = await GetOrCreateTestCityIdAsync();
-        var hostId = await RegisterTestUserAsync(userClient, "checkin_host");
+        var (hostId, hostToken) = await RegisterAndLoginTestUserAsync(userClient, "checkin_host");
 
         const double exactLat = 35.7760;
         const double exactLon = 51.4110;
         var createRequest = new CreateEkipGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-            CreatorId = hostId.ToString("D"),
             Title = "GPS CheckIn Verification Meetup",
             Description = "Testing physical presence check-in with GPS and time windows.",
             Category = (int)EkipCategory.Entertainment,
@@ -54,8 +53,20 @@ public sealed class MemberCheckInTests(IntegrationTestWebAppFactory factory)
         };
         createRequest.AllowedJoinTypes.Add((int)EkipComposition.Solo);
 
-        var ekipResponse = await ekipClient.CreateEkipAsync(createRequest);
+        var ekipResponse = await ekipClient.CreateEkipAsync(createRequest, headers: AuthHeaders(hostToken));
         var ekipId = Guid.Parse(ekipResponse.EkipId);
+
+        var unauthEx = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            await ekipClient.CheckInMemberAsync(new CheckInMemberGrpcRequest
+            {
+                IdempotencyKey = Guid.CreateVersion7().ToString("D"),
+                EkipId = ekipId.ToString("D"),
+                Latitude = exactLat,
+                Longitude = exactLon
+            });
+        });
+        Assert.Equal(StatusCode.Unauthenticated, unauthEx.StatusCode);
 
         var prematureException = await Assert.ThrowsAsync<RpcException>(async () =>
         {
@@ -63,10 +74,9 @@ public sealed class MemberCheckInTests(IntegrationTestWebAppFactory factory)
             {
                 IdempotencyKey = Guid.CreateVersion7().ToString("D"),
                 EkipId = ekipId.ToString("D"),
-                UserId = hostId.ToString("D"),
                 Latitude = exactLat,
                 Longitude = exactLon
-            });
+            }, headers: AuthHeaders(hostToken));
         });
         AssertRpcError(prematureException, StatusCode.InvalidArgument, "EKIP.CHECK_IN_TIME_WINDOW_INVALID");
 
@@ -83,10 +93,9 @@ public sealed class MemberCheckInTests(IntegrationTestWebAppFactory factory)
             {
                 IdempotencyKey = Guid.CreateVersion7().ToString("D"),
                 EkipId = ekipId.ToString("D"),
-                UserId = hostId.ToString("D"),
                 Latitude = 35.7950,
                 Longitude = 51.4350
-            });
+            }, headers: AuthHeaders(hostToken));
         });
         AssertRpcError(outOfRangeException, StatusCode.InvalidArgument, "EKIP.CHECK_IN_LOCATION_OUT_OF_RANGE");
 
@@ -96,10 +105,9 @@ public sealed class MemberCheckInTests(IntegrationTestWebAppFactory factory)
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
             EkipId = ekipId.ToString("D"),
-            UserId = hostId.ToString("D"),
             Latitude = nearbyLat,
             Longitude = nearbyLon
-        });
+        }, headers: AuthHeaders(hostToken));
         Assert.True(checkInResponse.Success);
 
         using (var scope = Factory.Services.CreateScope())
@@ -119,10 +127,9 @@ public sealed class MemberCheckInTests(IntegrationTestWebAppFactory factory)
             {
                 IdempotencyKey = Guid.CreateVersion7().ToString("D"),
                 EkipId = ekipId.ToString("D"),
-                UserId = hostId.ToString("D"),
                 Latitude = nearbyLat,
                 Longitude = nearbyLon
-            });
+            }, headers: AuthHeaders(hostToken));
         });
         AssertRpcError(duplicateException, StatusCode.FailedPrecondition, "EKIP.MEMBER_ALREADY_CHECKED_IN");
     }

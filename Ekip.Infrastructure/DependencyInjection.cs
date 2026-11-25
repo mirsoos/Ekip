@@ -7,6 +7,7 @@ using Ekip.Infrastructure.Security.Jwt;
 using Ekip.Infrastructure.Security.Password;
 using Ekip.Infrastructure.Security.ReferralCode;
 using Ekip.Infrastructure.Security.Totp;
+using Ekip.Infrastructure.Trend;
 using Ekip.Persistence.Context;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
@@ -28,6 +29,8 @@ public static class DependencyInjection
         services.AddSingleton<IAiCompanionService, DeterministicAiCompanionService>();
         services.AddSingleton<IAiMemoryExtractionService, DeterministicAiMemoryExtractionService>();
         services.AddSingleton<IPaymentGatewayService, DeterministicPaymentGatewayService>();
+        services.AddSingleton<ISearchQueryAggregator, RedisSearchQueryAggregator>();
+        services.AddHostedService<CityTrendSnapshotWorker>();
         var rabbitConnectionString = configuration.GetConnectionString("rabbitmq")
             ?? throw new InvalidOperationException("Connection string 'rabbitmq' was not found.");
 

@@ -25,7 +25,7 @@ public sealed class CreateEkipTests(IntegrationTestWebAppFactory factory)
 
         var nowUtc = DateTime.UtcNow;
         var cityId = await GetOrCreateTestCityIdAsync();
-        var creatorId = await RegisterTestUserAsync(userClient, "ekip_creator");
+        var (creatorId, creatorToken) = await RegisterAndLoginTestUserAsync(userClient, "ekip_creator");
 
         var ekipIdempotencyKey = Guid.CreateVersion7().ToString("D");
         const double exactLat = 35.7760;
@@ -34,7 +34,6 @@ public sealed class CreateEkipTests(IntegrationTestWebAppFactory factory)
         var createRequest = new CreateEkipGrpcRequest
         {
             IdempotencyKey = ekipIdempotencyKey,
-            CreatorId = creatorId.ToString("D"),
             Title = "Strategic Boardgame Night in Tehran",
             Description = "Join us for an intense strategic boardgame session at Mellat Park!",
             Category = (int)EkipCategory.Entertainment,
@@ -60,10 +59,10 @@ public sealed class CreateEkipTests(IntegrationTestWebAppFactory factory)
         createRequest.AllowedJoinTypes.Add((int)EkipComposition.Couple);
         createRequest.Tags.AddRange(["boardgames", "strategy", "fun"]);
 
-        var createResponse1 = await ekipClient.CreateEkipAsync(createRequest);
+        var createResponse1 = await ekipClient.CreateEkipAsync(createRequest, headers: AuthHeaders(creatorToken));
         var ekipId = Guid.Parse(createResponse1.EkipId);
 
-        var createResponse2 = await ekipClient.CreateEkipAsync(createRequest);
+        var createResponse2 = await ekipClient.CreateEkipAsync(createRequest, headers: AuthHeaders(creatorToken));
         Assert.Equal(createResponse1.EkipId, createResponse2.EkipId);
 
         using (var scope = Factory.Services.CreateScope())
@@ -94,12 +93,12 @@ public sealed class CreateEkipTests(IntegrationTestWebAppFactory factory)
         var req2 = createRequest.Clone();
         req2.IdempotencyKey = Guid.CreateVersion7().ToString("D");
         req2.Title = "Second Active Ekip";
-        await ekipClient.CreateEkipAsync(req2);
+        await ekipClient.CreateEkipAsync(req2, headers: AuthHeaders(creatorToken));
 
         var req3 = createRequest.Clone();
         req3.IdempotencyKey = Guid.CreateVersion7().ToString("D");
         req3.Title = "Third Active Ekip";
-        await ekipClient.CreateEkipAsync(req3);
+        await ekipClient.CreateEkipAsync(req3, headers: AuthHeaders(creatorToken));
 
         var req4 = createRequest.Clone();
         req4.IdempotencyKey = Guid.CreateVersion7().ToString("D");
@@ -107,7 +106,7 @@ public sealed class CreateEkipTests(IntegrationTestWebAppFactory factory)
 
         var quotaException = await Assert.ThrowsAsync<RpcException>(async () =>
         {
-            await ekipClient.CreateEkipAsync(req4);
+            await ekipClient.CreateEkipAsync(req4, headers: AuthHeaders(creatorToken));
         });
 
         AssertRpcError(quotaException, StatusCode.FailedPrecondition, "EKIP.MAX_ACTIVE_LIMIT_REACHED");
@@ -129,15 +128,16 @@ public sealed class CreateEkipTests(IntegrationTestWebAppFactory factory)
         StatusCode expectedStatusCode)
     {
         using var channel = CreateGrpcChannel();
+        var userClient = new UserGrpc.UserGrpcClient(channel);
         var ekipClient = new EkipGrpc.EkipGrpcClient(channel);
         var nowUtc = DateTime.UtcNow;
 
         var validCityId = await GetOrCreateTestCityIdAsync();
+        var (_, token) = await RegisterAndLoginTestUserAsync(userClient, "ekip_rule");
 
         var request = new CreateEkipGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-            CreatorId = Guid.CreateVersion7().ToString("D"),
             Title = title,
             Description = "Testing boundary validation rules in integration tests.",
             Category = (int)EkipCategory.Education,
@@ -161,23 +161,23 @@ public sealed class CreateEkipTests(IntegrationTestWebAppFactory factory)
 
         var exception = await Assert.ThrowsAsync<RpcException>(async () =>
         {
-            await ekipClient.CreateEkipAsync(request);
+            await ekipClient.CreateEkipAsync(request, headers: AuthHeaders(token));
         });
 
         AssertRpcError(exception, expectedStatusCode, expectedErrorCode);
     }
 
     [Fact]
-    public async Task CreateEkip_WithEmptyOrMalformedGuids_ShouldFailAtValidationGateWith400()
+    public async Task CreateEkip_WithoutAuth_OrWithMalformedGuids_ShouldRejectProperly()
     {
         using var channel = CreateGrpcChannel();
+        var userClient = new UserGrpc.UserGrpcClient(channel);
         var ekipClient = new EkipGrpc.EkipGrpcClient(channel);
         var nowUtc = DateTime.UtcNow;
 
         var request = new CreateEkipGrpcRequest
         {
             IdempotencyKey = "bad-key",
-            CreatorId = "",
             Title = "Valid Title Here",
             Description = "Valid long description for testing validation gate.",
             Category = (int)EkipCategory.Entertainment,
@@ -198,8 +198,13 @@ public sealed class CreateEkipTests(IntegrationTestWebAppFactory factory)
         };
         request.AllowedJoinTypes.Add((int)EkipComposition.Solo);
 
-        var ex = await Assert.ThrowsAsync<RpcException>(async () => await ekipClient.CreateEkipAsync(request));
-        AssertRpcError(ex, StatusCode.InvalidArgument, "EKIP.INVALID_CREATOR_ID");
+        var unauthEx = await Assert.ThrowsAsync<RpcException>(async () => await ekipClient.CreateEkipAsync(request));
+        Assert.Equal(StatusCode.Unauthenticated, unauthEx.StatusCode);
+
+        var (_, token) = await RegisterAndLoginTestUserAsync(userClient, "ekip_badguid");
+        var ex = await Assert.ThrowsAsync<RpcException>(async () =>
+            await ekipClient.CreateEkipAsync(request, headers: AuthHeaders(token)));
+
         AssertRpcError(ex, StatusCode.InvalidArgument, "EKIP.INVALID_CITY_ID");
         AssertRpcError(ex, StatusCode.InvalidArgument, "EKIP.INVALID_IDEMPOTENCY_KEY");
     }

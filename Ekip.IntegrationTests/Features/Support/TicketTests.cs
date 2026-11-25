@@ -27,7 +27,7 @@ public sealed class TicketTests(IntegrationTestWebAppFactory factory)
         var supportClient = new SupportGrpc.SupportGrpcClient(channel);
         var notifClient = new NotificationGrpc.NotificationGrpcClient(channel);
 
-        var owner = await RegisterTestUserAsync(userClient, "sup_owner");
+        var (owner, ownerToken) = await RegisterAndLoginTestUserAsync(userClient, "sup_owner");
         var stranger = await RegisterTestUserAsync(userClient, "sup_stranger");
         var adminId = await GetOrCreateTestAdminIdAsync();
 
@@ -94,11 +94,9 @@ public sealed class TicketTests(IntegrationTestWebAppFactory factory)
         // Wait for TicketAnsweredNotificationConsumer
         var notifArrived = await WaitUntilAsync(async () =>
         {
-            var res = await notifClient.GetUserNotificationsAsync(new GetUserNotificationsGrpcRequest
-            {
-                UserId = owner.ToString("D"),
-                UnreadOnly = true
-            });
+            var res = await notifClient.GetUserNotificationsAsync(
+                new GetUserNotificationsGrpcRequest { UnreadOnly = true },
+                headers: AuthHeaders(ownerToken));
             return res.Items.Any(n =>
                 n.Type == (int)NotificationType.SupportTicketReplied &&
                 n.ReferenceEntityId == adminMsgRes.MessageId &&

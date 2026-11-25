@@ -1,7 +1,6 @@
 ﻿using System.Text.Json;
 using Ekip.Api.Grpc.Admin;
 using Ekip.Api.Grpc.Configuration;
-using Ekip.Application.Interfaces;
 using Ekip.Domain.Enums.Admin;
 using Ekip.IntegrationTests.Infrastructure;
 using Ekip.Persistence.Context;
@@ -9,7 +8,6 @@ using Grpc.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using AdminAccountEntity = Ekip.Domain.Entities.Admin.AdminAccount;
 
 namespace Ekip.IntegrationTests.Features.Configuration;
 
@@ -17,46 +15,6 @@ namespace Ekip.IntegrationTests.Features.Configuration;
 public sealed class SystemSettingTests(IntegrationTestWebAppFactory factory)
     : IntegrationTestBase(factory)
 {
-    private const string AdminPassword = "AdminSuperSecret123!";
-
-    private static Metadata AuthHeaders(string accessToken) =>
-        new() { { "Authorization", $"Bearer {accessToken}" } };
-
-    private async Task<string> SeedAndLoginAdminAsync(AdminGrpc.AdminGrpcClient adminClient, AdminRole role)
-    {
-        string userName;
-        using (var scope = Factory.Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
-            var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
-
-            var suffix = Guid.NewGuid().ToString("N")[..8];
-            userName = $"cfg_adm_{suffix}";
-            var hash = await hasher.HashAsync(AdminPassword);
-
-            var admin = AdminAccountEntity.Create(
-                userName,
-                $"{userName}@ekip.app",
-                "Config",
-                "Admin",
-                hash,
-                role,
-                DateTime.UtcNow).Value;
-
-            db.AdminAccounts.Add(admin);
-            await db.SaveChangesAsync();
-        }
-
-        var login = await adminClient.AdminLoginAsync(new AdminLoginGrpcRequest
-        {
-            UserName = userName,
-            Password = AdminPassword,
-            IpAddress = "10.40.0.1"
-        });
-
-        return login.AccessToken;
-    }
-
     [Fact]
     public async Task SystemSettings_SuperAdminWrite_PublicCacheInvalidation_Visibility_And_AuditLog_ShouldWork()
     {
@@ -64,10 +22,10 @@ public sealed class SystemSettingTests(IntegrationTestWebAppFactory factory)
         var adminClient = new AdminGrpc.AdminGrpcClient(channel);
         var configClient = new ConfigurationGrpc.ConfigurationGrpcClient(channel);
 
-        var superAdminToken = await SeedAndLoginAdminAsync(adminClient, AdminRole.SuperAdmin);
-        var moderatorToken = await SeedAndLoginAdminAsync(adminClient, AdminRole.Moderator);
+        var (_, superAdminToken) = await SeedAndLoginMfaAdminAsync(adminClient, AdminRole.SuperAdmin, "10.40.0.1");
+        var (_, moderatorToken) = await SeedAndLoginMfaAdminAsync(adminClient, AdminRole.Moderator, "10.40.0.2");
 
-        // 1. Moderator CANNOT upsert settings (SuperAdminOnlyPolicy)
+        // 1. Moderator CANNOT upsert settings (SuperAdminMfaPolicy)
         var modUpsertEx = await Assert.ThrowsAsync<RpcException>(async () =>
         {
             await configClient.UpsertSystemSettingAsync(new UpsertSystemSettingGrpcRequest
@@ -142,7 +100,7 @@ public sealed class SystemSettingTests(IntegrationTestWebAppFactory factory)
             Assert.True(doc.RootElement.GetProperty("force").GetBoolean());
         }
 
-        // 5. Moderator CAN read GetAllSettings (AdminOnlyPolicy) with prefix filter + Keyset Pagination
+        // 5. Moderator CAN read GetAllSettings (AdminMfaPolicy) with prefix filter + Keyset Pagination
         var adminSettingsPage = await configClient.GetAllSettingsAsync(new GetAllSettingsGrpcRequest
         {
             KeyPrefix = "billing.secret_timeout",

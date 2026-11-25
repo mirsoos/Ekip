@@ -30,14 +30,13 @@ public sealed class HostApplicationReviewTests(IntegrationTestWebAppFactory fact
         var nowUtc = DateTime.UtcNow;
         var cityId = await GetOrCreateTestCityIdAsync();
 
-        var hostId = await RegisterTestUserAsync(userClient, "host_dec");
-        var strangerId = await RegisterTestUserAsync(userClient, "stranger");
+        var (_, hostToken) = await RegisterAndLoginTestUserAsync(userClient, "host_dec");
+        var (_, strangerToken) = await RegisterAndLoginTestUserAsync(userClient, "stranger");
 
         const int totalCapacity = 3;
         var createEkipRequest = new CreateEkipGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-            CreatorId = hostId.ToString("D"),
             Title = "Manual Review Boardgame Ekip",
             Description = "Host carefully reviews every application.",
             Category = (int)EkipCategory.Entertainment,
@@ -60,39 +59,36 @@ public sealed class HostApplicationReviewTests(IntegrationTestWebAppFactory fact
         };
         createEkipRequest.AllowedJoinTypes.Add((int)EkipComposition.Solo);
 
-        var ekipResponse = await ekipClient.CreateEkipAsync(createEkipRequest);
+        var ekipResponse = await ekipClient.CreateEkipAsync(createEkipRequest, headers: AuthHeaders(hostToken));
         var ekipId = Guid.Parse(ekipResponse.EkipId);
 
         var applicantTasks = Enumerable.Range(1, 4)
-            .Select(i => RegisterTestUserAsync(userClient, $"cand_{i}"));
-        var applicantIds = await Task.WhenAll(applicantTasks);
+            .Select(i => RegisterAndLoginTestUserAsync(userClient, $"cand_{i}"));
+        var applicants = await Task.WhenAll(applicantTasks);
 
         var app1Id = Guid.Parse((await applicationClient.ApplyToEkipAsync(new ApplyToEkipGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
             EkipId = ekipId.ToString("D"),
-            ApplicantId = applicantIds[0].ToString("D"),
             JoinType = (int)EkipComposition.Solo,
             IntroNote = "Applicant 1 requesting join."
-        })).ApplicationId);
+        }, headers: AuthHeaders(applicants[0].AccessToken))).ApplicationId);
 
         var app2Id = Guid.Parse((await applicationClient.ApplyToEkipAsync(new ApplyToEkipGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
             EkipId = ekipId.ToString("D"),
-            ApplicantId = applicantIds[1].ToString("D"),
             JoinType = (int)EkipComposition.Solo,
             IntroNote = "Applicant 2 requesting join."
-        })).ApplicationId);
+        }, headers: AuthHeaders(applicants[1].AccessToken))).ApplicationId);
 
         var securityException = await Assert.ThrowsAsync<RpcException>(async () =>
         {
             await applicationClient.ApproveEkipApplicationAsync(new ApproveEkipApplicationGrpcRequest
             {
                 IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-                ApplicationId = app1Id.ToString("D"),
-                HostUserId = strangerId.ToString("D")
-            });
+                ApplicationId = app1Id.ToString("D")
+            }, headers: AuthHeaders(strangerToken));
         });
         AssertRpcError(securityException, StatusCode.PermissionDenied, "APPLICATION.UNAUTHORIZED_HOST_ACTION");
 
@@ -100,9 +96,8 @@ public sealed class HostApplicationReviewTests(IntegrationTestWebAppFactory fact
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
             ApplicationId = app1Id.ToString("D"),
-            HostUserId = hostId.ToString("D"),
             Reason = "Profile details did not match our playstyle."
-        });
+        }, headers: AuthHeaders(hostToken));
         Assert.True(rejectResponse.Success);
 
         using (var scope = Factory.Services.CreateScope())
@@ -110,15 +105,14 @@ public sealed class HostApplicationReviewTests(IntegrationTestWebAppFactory fact
             var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
             var rejectedApp = await db.Set<EkipApplicationEntity>().SingleAsync(a => a.Id == app1Id);
             Assert.Equal(EkipApplicationStatus.Rejected, rejectedApp.ApplicationStatus);
-            Assert.False(await db.Set<EkipMember>().AnyAsync(m => m.EkipId == ekipId && m.UserId == applicantIds[0]));
+            Assert.False(await db.Set<EkipMember>().AnyAsync(m => m.EkipId == ekipId && m.UserId == applicants[0].UserId));
         }
 
         var approveResponse = await applicationClient.ApproveEkipApplicationAsync(new ApproveEkipApplicationGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-            ApplicationId = app2Id.ToString("D"),
-            HostUserId = hostId.ToString("D")
-        });
+            ApplicationId = app2Id.ToString("D")
+        }, headers: AuthHeaders(hostToken));
         Assert.True(approveResponse.Success);
 
         using (var scope = Factory.Services.CreateScope())
@@ -131,7 +125,7 @@ public sealed class HostApplicationReviewTests(IntegrationTestWebAppFactory fact
             Assert.Equal(2, ekip.ApprovedMembersCount);
             Assert.Equal(EkipLifecycleStatus.Published, ekip.LifecycleStatus);
 
-            var member = await db.Set<EkipMember>().SingleAsync(m => m.EkipId == ekipId && m.UserId == applicantIds[1]);
+            var member = await db.Set<EkipMember>().SingleAsync(m => m.EkipId == ekipId && m.UserId == applicants[1].UserId);
             Assert.Equal(EkipRole.Participant, member.Role);
             Assert.Equal(EkipMembershipStatus.Active, member.MembershipStatus);
             Assert.Equal(app2Id, member.ApplicationId);
@@ -141,17 +135,15 @@ public sealed class HostApplicationReviewTests(IntegrationTestWebAppFactory fact
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
             EkipId = ekipId.ToString("D"),
-            ApplicantId = applicantIds[2].ToString("D"),
             JoinType = (int)EkipComposition.Solo,
             IntroNote = "Applicant 3 requesting join for the last seat."
-        })).ApplicationId);
+        }, headers: AuthHeaders(applicants[2].AccessToken))).ApplicationId);
 
         await applicationClient.ApproveEkipApplicationAsync(new ApproveEkipApplicationGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-            ApplicationId = app3Id.ToString("D"),
-            HostUserId = hostId.ToString("D")
-        });
+            ApplicationId = app3Id.ToString("D")
+        }, headers: AuthHeaders(hostToken));
 
         using (var scope = Factory.Services.CreateScope())
         {
@@ -165,19 +157,17 @@ public sealed class HostApplicationReviewTests(IntegrationTestWebAppFactory fact
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
             EkipId = ekipId.ToString("D"),
-            ApplicantId = applicantIds[3].ToString("D"),
             JoinType = (int)EkipComposition.Solo,
             IntroNote = "Applicant 4 trying to get in."
-        })).ApplicationId);
+        }, headers: AuthHeaders(applicants[3].AccessToken))).ApplicationId);
 
         var capacityException = await Assert.ThrowsAsync<RpcException>(async () =>
         {
             await applicationClient.ApproveEkipApplicationAsync(new ApproveEkipApplicationGrpcRequest
             {
                 IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-                ApplicationId = app4Id.ToString("D"),
-                HostUserId = hostId.ToString("D")
-            });
+                ApplicationId = app4Id.ToString("D")
+            }, headers: AuthHeaders(hostToken));
         });
         AssertRpcError(capacityException, StatusCode.FailedPrecondition, "APPLICATION.CAPACITY_EXCEEDED");
     }

@@ -1,4 +1,6 @@
-﻿using Ekip.Api.Grpc.Location;
+﻿using Ekip.Api.Grpc.Admin;
+using Ekip.Api.Grpc.Location;
+using Ekip.Domain.Enums.Admin;
 using Ekip.IntegrationTests.Infrastructure;
 using Grpc.Core;
 using Xunit;
@@ -13,7 +15,10 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
     public async Task ThreeTierHierarchy_RedisCacheInvalidation_And_CascadingDeactivation_ShouldWorkEndToEnd()
     {
         using var channel = CreateGrpcChannel();
+        var adminClient = new AdminGrpc.AdminGrpcClient(channel);
         var client = new LocationGrpc.LocationGrpcClient(channel);
+
+        var (_, commercialToken) = await SeedAndLoginMfaAdminAsync(adminClient, AdminRole.CommercialAgent);
 
         // 1. Create Country (Turkey - unique ISO for this test)
         var countryResp = await client.CreateCountryAsync(new CreateCountryGrpcRequest
@@ -26,7 +31,7 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
             DefaultTimeZoneId = "Europe/Istanbul",
             DisplayOrder = 2,
             IsActive = true
-        });
+        }, headers: AuthHeaders(commercialToken));
         var countryId = countryResp.CountryId;
 
         // Verify ISO lookup (warms Redis cache)
@@ -47,7 +52,7 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
             EnglishName = "Istanbul Province",
             DisplayOrder = 1,
             IsActive = true
-        });
+        }, headers: AuthHeaders(commercialToken));
 
         var antalyaProv = await client.CreateProvinceAsync(new CreateProvinceGrpcRequest
         {
@@ -56,7 +61,7 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
             EnglishName = "Antalya Province",
             DisplayOrder = 2,
             IsActive = true
-        });
+        }, headers: AuthHeaders(commercialToken));
 
         var provinces = await client.GetProvincesByCountryAsync(new GetProvincesByCountryGrpcRequest
         {
@@ -77,7 +82,7 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
             DefaultZoomLevel = 13.0,
             DisplayOrder = 1,
             IsActive = true
-        });
+        }, headers: AuthHeaders(commercialToken));
 
         var besiktas = await client.CreateCityAsync(new CreateCityGrpcRequest
         {
@@ -90,7 +95,7 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
             DefaultZoomLevel = 13.5,
             DisplayOrder = 2,
             IsActive = true
-        });
+        }, headers: AuthHeaders(commercialToken));
 
         // Warm cities cache
         var citiesBefore = await client.GetCitiesByProvinceAsync(new GetCitiesByProvinceGrpcRequest
@@ -112,7 +117,7 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
             DefaultZoomLevel = 14.0,
             DisplayOrder = 0,
             IsActive = true
-        });
+        }, headers: AuthHeaders(commercialToken));
 
         var citiesAfterUpdate = await client.GetCitiesByProvinceAsync(new GetCitiesByProvinceGrpcRequest
         {
@@ -134,7 +139,7 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
             DefaultTimeZoneId = "Europe/Istanbul",
             DisplayOrder = 2,
             IsActive = false
-        });
+        }, headers: AuthHeaders(commercialToken));
 
         var activeAfterDeactivate = await client.GetActiveCountriesAsync(new GetActiveCountriesGrpcRequest());
         Assert.DoesNotContain(activeAfterDeactivate.Items, c => c.Id == countryId);
@@ -156,7 +161,10 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
     public async Task SearchCities_PgTrgmAndKeysetPagination_And_FindNearestCity_PostGisGist_ShouldWork()
     {
         using var channel = CreateGrpcChannel();
+        var adminClient = new AdminGrpc.AdminGrpcClient(channel);
         var client = new LocationGrpc.LocationGrpcClient(channel);
+
+        var (_, commercialToken) = await SeedAndLoginMfaAdminAsync(adminClient, AdminRole.CommercialAgent);
 
         var uaeResp = await client.CreateCountryAsync(new CreateCountryGrpcRequest
         {
@@ -168,7 +176,7 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
             DefaultTimeZoneId = "Asia/Dubai",
             DisplayOrder = 3,
             IsActive = true
-        });
+        }, headers: AuthHeaders(commercialToken));
         var countryId = uaeResp.CountryId;
 
         var dubaiProv = await client.CreateProvinceAsync(new CreateProvinceGrpcRequest
@@ -178,7 +186,7 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
             EnglishName = "Dubai Emirate",
             DisplayOrder = 1,
             IsActive = true
-        });
+        }, headers: AuthHeaders(commercialToken));
 
         var abuDhabiProv = await client.CreateProvinceAsync(new CreateProvinceGrpcRequest
         {
@@ -187,7 +195,7 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
             EnglishName = "Abu Dhabi Emirate",
             DisplayOrder = 2,
             IsActive = true
-        });
+        }, headers: AuthHeaders(commercialToken));
 
         var dubaiCity = await client.CreateCityAsync(new CreateCityGrpcRequest
         {
@@ -200,7 +208,7 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
             DefaultZoomLevel = 13.0,
             DisplayOrder = 1,
             IsActive = true
-        });
+        }, headers: AuthHeaders(commercialToken));
 
         var dubaiDowntown = await client.CreateCityAsync(new CreateCityGrpcRequest
         {
@@ -213,7 +221,7 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
             DefaultZoomLevel = 13.0,
             DisplayOrder = 2,
             IsActive = true
-        });
+        }, headers: AuthHeaders(commercialToken));
 
         var abuDhabiCity = await client.CreateCityAsync(new CreateCityGrpcRequest
         {
@@ -226,7 +234,7 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
             DefaultZoomLevel = 12.0,
             DisplayOrder = 3,
             IsActive = true
-        });
+        }, headers: AuthHeaders(commercialToken));
 
         // 1. Substring search via pg_trgm GIN index + Keyset Pagination (PageSize = 1)
         var page1 = await client.SearchCitiesAsync(new SearchCitiesGrpcRequest
@@ -291,10 +299,30 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
     }
 
     [Fact]
-    public async Task Location_Conflicts_CrossCountryMismatch_And_ValidationErrors_ShouldFailProperly()
+    public async Task Location_Conflicts_CrossCountryMismatch_Authorization_And_ValidationErrors_ShouldFailProperly()
     {
         using var channel = CreateGrpcChannel();
+        var adminClient = new AdminGrpc.AdminGrpcClient(channel);
         var client = new LocationGrpc.LocationGrpcClient(channel);
+
+        var (_, moderatorToken) = await SeedAndLoginMfaAdminAsync(adminClient, AdminRole.Moderator);
+        var (_, commercialToken) = await SeedAndLoginMfaAdminAsync(adminClient, AdminRole.CommercialAgent);
+
+        // Moderator cannot create countries (CommercialOrAbovePolicy)
+        var forbiddenEx = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            await client.CreateCountryAsync(new CreateCountryGrpcRequest
+            {
+                NativeName = "Unauthorized",
+                EnglishName = "Unauthorized",
+                IsoCode = "XX",
+                PhonePrefix = "+99",
+                CurrencyCode = "XXX",
+                DefaultTimeZoneId = "UTC",
+                IsActive = true
+            }, headers: AuthHeaders(moderatorToken));
+        });
+        Assert.Equal(StatusCode.PermissionDenied, forbiddenEx.StatusCode);
 
         var deResp = await client.CreateCountryAsync(new CreateCountryGrpcRequest
         {
@@ -306,7 +334,7 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
             DefaultTimeZoneId = "Europe/Berlin",
             DisplayOrder = 10,
             IsActive = true
-        });
+        }, headers: AuthHeaders(commercialToken));
 
         var frResp = await client.CreateCountryAsync(new CreateCountryGrpcRequest
         {
@@ -318,7 +346,7 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
             DefaultTimeZoneId = "Europe/Paris",
             DisplayOrder = 11,
             IsActive = true
-        });
+        }, headers: AuthHeaders(commercialToken));
 
         // Duplicate ISO code
         var dupIsoEx = await Assert.ThrowsAsync<RpcException>(async () =>
@@ -332,7 +360,7 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
                 CurrencyCode = "EUR",
                 DefaultTimeZoneId = "Europe/Berlin",
                 IsActive = true
-            });
+            }, headers: AuthHeaders(commercialToken));
         });
         AssertRpcError(dupIsoEx, StatusCode.FailedPrecondition, "LOCATION.COUNTRY_ISO_CODE_ALREADY_EXISTS");
 
@@ -343,7 +371,7 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
             NativeName = "Bayern",
             EnglishName = "Bavaria",
             IsActive = true
-        });
+        }, headers: AuthHeaders(commercialToken));
 
         var mismatchEx = await Assert.ThrowsAsync<RpcException>(async () =>
         {
@@ -356,7 +384,7 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
                 Latitude = 48.1351,
                 Longitude = 11.5820,
                 IsActive = true
-            });
+            }, headers: AuthHeaders(commercialToken));
         });
         AssertRpcError(mismatchEx, StatusCode.InvalidArgument, "LOCATION.PROVINCE_COUNTRY_MISMATCH");
 

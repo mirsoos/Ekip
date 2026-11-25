@@ -101,7 +101,7 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
         var messagingClient = new MessagingGrpc.MessagingGrpcClient(channel);
 
         var alice = await RegisterTestUserAsync(userClient, "alice_blk");
-        var bob = await RegisterTestUserAsync(userClient, "bob_blk");
+        var (bob, bobToken) = await RegisterAndLoginTestUserAsync(userClient, "bob_blk");
 
         var startRes = await messagingClient.StartDirectConversationAsync(new StartDirectConversationGrpcRequest
         {
@@ -122,9 +122,8 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
         // Bob blocks Alice mid-conversation
         await relationClient.BlockUserAsync(new BlockUserGrpcRequest
         {
-            BlockerId = bob.ToString("D"),
             TargetUserId = alice.ToString("D")
-        });
+        }, headers: AuthHeaders(bobToken));
 
         // 1. Alice cannot send new messages
         var aliceSendEx = await Assert.ThrowsAsync<RpcException>(() =>
@@ -172,9 +171,8 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
         // Bob unblocks Alice => messaging resumes cleanly
         await relationClient.UnblockUserAsync(new UnblockUserGrpcRequest
         {
-            ActorUserId = bob.ToString("D"),
             TargetUserId = alice.ToString("D")
-        });
+        }, headers: AuthHeaders(bobToken));
 
         var resumedMsg = await messagingClient.SendMessageAsync(new SendMessageGrpcRequest
         {
@@ -266,16 +264,15 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
 
         var nowUtc = DateTime.UtcNow;
         var cityId = await GetOrCreateTestCityIdAsync();
-        var hostId = await RegisterTestUserAsync(userClient, "grp_host");
-        var member1 = await RegisterTestUserAsync(userClient, "grp_m1");
-        var member2 = await RegisterTestUserAsync(userClient, "grp_m2");
-        var member3 = await RegisterTestUserAsync(userClient, "grp_m3");
+        var (hostId, hostToken) = await RegisterAndLoginTestUserAsync(userClient, "grp_host");
+        var (member1, member1Token) = await RegisterAndLoginTestUserAsync(userClient, "grp_m1");
+        var (member2, member2Token) = await RegisterAndLoginTestUserAsync(userClient, "grp_m2");
+        var (member3, member3Token) = await RegisterAndLoginTestUserAsync(userClient, "grp_m3");
         var stranger = await RegisterTestUserAsync(userClient, "grp_stranger");
 
         var createEkipReq = new CreateEkipGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-            CreatorId = hostId.ToString("D"),
             Title = "Tehran Hiking Crew",
             Description = "Friday morning trail hike with group chat coordination.",
             Category = (int)EkipCategory.Entertainment,
@@ -298,7 +295,7 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
         };
         createEkipReq.AllowedJoinTypes.Add((int)EkipComposition.Solo);
 
-        var ekipRes = await ekipClient.CreateEkipAsync(createEkipReq);
+        var ekipRes = await ekipClient.CreateEkipAsync(createEkipReq, headers: AuthHeaders(hostToken));
         var ekipId = Guid.Parse(ekipRes.EkipId);
 
         // 1. Wait for EkipPublishedSyncConversationConsumer to create the Group Conversation
@@ -316,16 +313,15 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
         Assert.True(groupCreated, "Group conversation was not created by EkipPublishedSyncConversationConsumer.");
 
         // 2. Three members apply with IsAutoAccept = true
-        foreach (var mId in new[] { member1, member2, member3 })
+        foreach (var mToken in new[] { member1Token, member2Token, member3Token })
         {
             await appClient.ApplyToEkipAsync(new ApplyToEkipGrpcRequest
             {
                 IdempotencyKey = Guid.CreateVersion7().ToString("D"),
                 EkipId = ekipId.ToString("D"),
-                ApplicantId = mId.ToString("D"),
                 JoinType = (int)EkipComposition.Solo,
                 IntroNote = "Excited to join the hike!"
-            });
+            }, headers: AuthHeaders(mToken));
         }
 
         // Wait for ApplicationApprovedSyncConversationConsumer to add all 3 members (total 4 active participants)

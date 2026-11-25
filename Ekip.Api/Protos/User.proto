@@ -150,46 +150,42 @@ message UserProfileGrpcResponse {
   google.protobuf.Timestamp created_at_utc = 27;
 }
 
-message SetMoodWidgetGrpcRequest {
-  string user_id = 1;
-  optional string mood_emoji = 2;
-  optional string mood_description = 3;
-  optional string mood_color = 4;
-  bool clear_mood = 5;
-}
-
 message SetMoodWidgetGrpcResponse {
   bool success = 1;
-}
-
-message UpdateUserSocialLinksGrpcRequest {
-  string user_id = 1;
-  repeated SocialLinkGrpcDto social_links = 2;
 }
 
 message UpdateUserSocialLinksGrpcResponse {
   bool success = 1;
 }
 
-message UpdateUserInterestsGrpcRequest {
-  string user_id = 1;
-  repeated string interests = 2;
-}
-
 message UpdateUserInterestsGrpcResponse {
   bool success = 1;
 }
 
-message UpdateProfileDetailsGrpcRequest {
-  string user_id = 1;
-  string first_name = 2;
-  string last_name = 3;
-  optional string bio = 4;
-  optional string job_title = 5;
-  optional string city_id = 6;
-  optional int32 mbti_types = 7;
-}
-
 message UpdateProfileDetailsGrpcResponse {
   bool success = 1;
+}
+
+message SetMoodWidgetGrpcRequest {
+  optional string mood_emoji = 1;
+  optional string mood_description = 2;
+  optional string mood_color = 3;
+  bool clear_mood = 4;
+}
+
+message UpdateUserSocialLinksGrpcRequest {
+  repeated SocialLinkGrpcDto social_links = 1;
+}
+
+message UpdateUserInterestsGrpcRequest {
+  repeated string interests = 1;
+}
+
+message UpdateProfileDetailsGrpcRequest {
+  string first_name = 1;
+  string last_name = 2;
+  optional string bio = 3;
+  optional string job_title = 4;
+  optional string city_id = 5;
+  optional int32 mbti_types = 6;
 }

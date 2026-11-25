@@ -1,5 +1,4 @@
-﻿using Ekip.Api.gRPC;
-using Ekip.Api.Grpc.Notification;
+﻿using Ekip.Api.Grpc.Notification;
 using Ekip.Application.DTOs.Notification;
 using Ekip.Application.Features.Notification.Commands.MarkAllNotificationsAsRead;
 using Ekip.Application.Features.Notification.Commands.MarkNotificationAsRead;
@@ -8,22 +7,25 @@ using Ekip.Application.Features.Notification.Queries.GetUserNotifications;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Ekip.Api.gRPC.Services;
 
+[Authorize]
 public sealed class NotificationGrpcService(ISender sender) : NotificationGrpc.NotificationGrpcBase
 {
     public override async Task<NotificationActionGrpcResponse> MarkNotificationAsRead(
         MarkNotificationAsReadGrpcRequest request,
         ServerCallContext context)
     {
-        var command = new MarkNotificationAsReadCommand(
-            UserId: ParseGuid(request.UserId),
-            NotificationId: ParseGuid(request.NotificationId));
+        var userId = context.GetAuthenticatedUserId();
+        var notificationId = Guid.TryParse(request.NotificationId, out var parsed) ? parsed : Guid.Empty;
 
-        var result = await sender.Send(command, context.CancellationToken);
+        var result = await sender.Send(
+            new MarkNotificationAsReadCommand(userId, notificationId),
+            context.CancellationToken);
+
         result.EnsureSuccess();
-
         return new NotificationActionGrpcResponse { Success = true };
     }
 
@@ -31,8 +33,8 @@ public sealed class NotificationGrpcService(ISender sender) : NotificationGrpc.N
         MarkAllNotificationsAsReadGrpcRequest request,
         ServerCallContext context)
     {
-        var command = new MarkAllNotificationsAsReadCommand(ParseGuid(request.UserId));
-        var result = await sender.Send(command, context.CancellationToken);
+        var userId = context.GetAuthenticatedUserId();
+        var result = await sender.Send(new MarkAllNotificationsAsReadCommand(userId), context.CancellationToken);
         var markedCount = result.GetValueOrThrowRpc();
 
         return new MarkAllNotificationsAsReadGrpcResponse { MarkedCount = markedCount };
@@ -42,8 +44,10 @@ public sealed class NotificationGrpcService(ISender sender) : NotificationGrpc.N
         GetUserNotificationsGrpcRequest request,
         ServerCallContext context)
     {
+        var userId = context.GetAuthenticatedUserId();
+
         var query = new GetUserNotificationsQuery(
-            UserId: ParseGuid(request.UserId),
+            UserId: userId,
             UnreadOnly: request.UnreadOnly,
             Cursor: request.HasCursor ? request.Cursor : null,
             PageSize: request.HasPageSize ? request.PageSize : 20);
@@ -65,15 +69,12 @@ public sealed class NotificationGrpcService(ISender sender) : NotificationGrpc.N
         GetUnreadNotificationsCountGrpcRequest request,
         ServerCallContext context)
     {
-        var query = new GetUnreadNotificationsCountQuery(ParseGuid(request.UserId));
-        var result = await sender.Send(query, context.CancellationToken);
+        var userId = context.GetAuthenticatedUserId();
+        var result = await sender.Send(new GetUnreadNotificationsCountQuery(userId), context.CancellationToken);
         var unreadCount = result.GetValueOrThrowRpc();
 
         return new GetUnreadNotificationsCountGrpcResponse { UnreadCount = unreadCount };
     }
-
-    private static Guid ParseGuid(string? raw) =>
-        Guid.TryParse(raw, out var parsed) ? parsed : Guid.Empty;
 
     private static NotificationItemGrpcDto MapToGrpcDto(NotificationItemDto item)
     {

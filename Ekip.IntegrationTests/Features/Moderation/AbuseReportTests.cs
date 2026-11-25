@@ -94,7 +94,7 @@ public sealed class AbuseReportTests(IntegrationTestWebAppFactory factory)
         var moderationClient = new ModerationGrpc.ModerationGrpcClient(channel);
         var notifClient = new NotificationGrpc.NotificationGrpcClient(channel);
 
-        var reporter = await RegisterTestUserAsync(userClient, "mod_conc_rep");
+        var (reporter, reporterToken) = await RegisterAndLoginTestUserAsync(userClient, "mod_conc_rep");
         var target = await RegisterTestUserAsync(userClient, "mod_conc_tgt");
         var adminId = await GetOrCreateTestAdminIdAsync();
 
@@ -139,11 +139,9 @@ public sealed class AbuseReportTests(IntegrationTestWebAppFactory factory)
         // Wait for AbuseReportResolvedNotificationConsumer to deliver exactly 1 notification
         var notifArrived = await WaitUntilAsync(async () =>
         {
-            var res = await notifClient.GetUserNotificationsAsync(new GetUserNotificationsGrpcRequest
-            {
-                UserId = reporter.ToString("D"),
-                UnreadOnly = true
-            });
+            var res = await notifClient.GetUserNotificationsAsync(
+                new GetUserNotificationsGrpcRequest { UnreadOnly = true },
+                headers: AuthHeaders(reporterToken));
             return res.Items.Any(n =>
                 n.Type == (int)NotificationType.AbuseReportStatusUpdated &&
                 n.ReferenceEntityId == reportId.ToString("D"));

@@ -1,11 +1,12 @@
-﻿using Ekip.Api.gRPC;
-using Ekip.Api.Grpc.Review;
+﻿using Ekip.Api.Grpc.Review;
 using Ekip.Application.Features.Review.Commands.SubmitProfileReview;
 using Grpc.Core;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Ekip.Api.gRPC.Services;
 
+[Authorize]
 public sealed class ProfileReviewGrpcService(ISender sender) : ProfileReviewGrpc.ProfileReviewGrpcBase
 {
     public override async Task<SubmitProfileReviewGrpcResponse> SubmitProfileReview(
@@ -20,9 +21,7 @@ public sealed class ProfileReviewGrpcService(ISender sender) : ProfileReviewGrpc
             ? parsedEkipId
             : Guid.Empty;
 
-        var authorUserId = Guid.TryParse(request.AuthorUserId, out var parsedAuthorId)
-            ? parsedAuthorId
-            : Guid.Empty;
+        var authorUserId = context.GetAuthenticatedUserId();
 
         var targetUserId = Guid.TryParse(request.TargetUserId, out var parsedTargetId)
             ? parsedTargetId
