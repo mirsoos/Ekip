@@ -31,6 +31,7 @@ public static class DependencyInjection
         services.AddSingleton<IPaymentGatewayService, DeterministicPaymentGatewayService>();
         services.AddSingleton<ISearchQueryAggregator, RedisSearchQueryAggregator>();
         services.AddHostedService<CityTrendSnapshotWorker>();
+        services.AddHostedService<PendingPaymentExpirationWorker>();
         var rabbitConnectionString = configuration.GetConnectionString("rabbitmq")
             ?? throw new InvalidOperationException("Connection string 'rabbitmq' was not found.");
 

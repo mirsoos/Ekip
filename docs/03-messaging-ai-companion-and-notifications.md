@@ -121,7 +121,7 @@
 | `Id` | `Guid` (PK) | شناسه نوتیفیکیشن (UUIDv7). |
 | `RecipientId` | `Guid` (FK) | کاربر دریافت‌کننده اعلان. |
 | `ActorId` | `Guid?` (FK) | کاربر عامل رخداد (اختیاری). |
-| `Type` | `NotificationType` | نوع رویداد نوتیفیکیشن (۲۰ رویداد استاندارد چرخه حیات سیستم). |
+| `Type` | `NotificationType` | نوع رویداد نوتیفیکیشن (۲۴ رویداد استاندارد چرخه حیات سیستم؛ مقادیر ۱ تا ۲۰ چرخه اکیپ/اجتماعی/AI/پشتیبانی و مقادیر جدید `NewDeviceLogin = 21`، `SecurityAlert = 22`، `PaymentSucceeded = 23`، `PaymentRefunded = 24`). |
 | `Title` | `string` | عنوان اعلان. |
 | `Body` | `string` | متن اعلان. |
 | `ReferenceEntityId` | `Guid?` | شناسه موجودیت هدف (اکیپ، درخواست، تیکت و...). |
