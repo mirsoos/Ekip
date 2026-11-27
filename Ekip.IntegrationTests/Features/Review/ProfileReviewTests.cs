@@ -242,9 +242,8 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
         {
             var history = await gamificationClient.GetReputationHistoryAsync(new GetReputationHistoryGrpcRequest
             {
-                UserId = checkedIn.Id.ToString("D"),
                 PageSize = 10
-            });
+            }, headers: AuthHeaders(checkedIn.Token));
             return history.Items.Count == 1;
         }, TimeSpan.FromSeconds(15));
 
@@ -314,9 +313,8 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
         {
             var history = await gamificationClient.GetReputationHistoryAsync(new GetReputationHistoryGrpcRequest
             {
-                UserId = host.Id.ToString("D"),
                 PageSize = 10
-            });
+            }, headers: AuthHeaders(host.Token));
             return history.Items.Count == 1;
         }, TimeSpan.FromSeconds(15));
 

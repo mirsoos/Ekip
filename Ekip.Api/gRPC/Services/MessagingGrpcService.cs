@@ -11,17 +11,21 @@ using Ekip.Domain.Enums.Messaging;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Ekip.Api.gRPC.Services;
 
+[Authorize]
 public sealed class MessagingGrpcService(ISender sender) : MessagingGrpc.MessagingGrpcBase
 {
     public override async Task<StartDirectConversationGrpcResponse> StartDirectConversation(
         StartDirectConversationGrpcRequest request,
         ServerCallContext context)
     {
+        var requesterId = context.GetAuthenticatedUserId();
+
         var command = new StartDirectConversationCommand(
-            RequesterId: ParseGuid(request.RequesterId),
+            RequesterId: requesterId,
             TargetUserId: ParseGuid(request.TargetUserId));
 
         var result = await sender.Send(command, context.CancellationToken);
@@ -37,9 +41,11 @@ public sealed class MessagingGrpcService(ISender sender) : MessagingGrpc.Messagi
         SendMessageGrpcRequest request,
         ServerCallContext context)
     {
+        var senderId = context.GetAuthenticatedUserId();
+
         var command = new SendMessageCommand(
             IdempotencyKey: ParseGuid(request.IdempotencyKey),
-            SenderId: ParseGuid(request.SenderId),
+            SenderId: senderId,
             ConversationId: ParseGuid(request.ConversationId),
             Type: (ChatMessageType)request.Type,
             ContentText: request.HasContentText ? request.ContentText : null,
@@ -61,8 +67,10 @@ public sealed class MessagingGrpcService(ISender sender) : MessagingGrpc.Messagi
         MarkAsReadGrpcRequest request,
         ServerCallContext context)
     {
+        var userId = context.GetAuthenticatedUserId();
+
         var command = new MarkAsReadCommand(
-            UserId: ParseGuid(request.UserId),
+            UserId: userId,
             ConversationId: ParseGuid(request.ConversationId),
             LastReadMessageId: ParseGuid(request.LastReadMessageId));
 
@@ -76,8 +84,10 @@ public sealed class MessagingGrpcService(ISender sender) : MessagingGrpc.Messagi
         EditChatMessageGrpcRequest request,
         ServerCallContext context)
     {
+        var editorUserId = context.GetAuthenticatedUserId();
+
         var command = new EditChatMessageCommand(
-            EditorUserId: ParseGuid(request.EditorUserId),
+            EditorUserId: editorUserId,
             MessageId: ParseGuid(request.MessageId),
             NewContentText: request.NewContentText);
 
@@ -91,8 +101,10 @@ public sealed class MessagingGrpcService(ISender sender) : MessagingGrpc.Messagi
         DeleteChatMessageGrpcRequest request,
         ServerCallContext context)
     {
+        var actorUserId = context.GetAuthenticatedUserId();
+
         var command = new DeleteChatMessageCommand(
-            ActorUserId: ParseGuid(request.ActorUserId),
+            ActorUserId: actorUserId,
             MessageId: ParseGuid(request.MessageId));
 
         var result = await sender.Send(command, context.CancellationToken);
@@ -105,8 +117,10 @@ public sealed class MessagingGrpcService(ISender sender) : MessagingGrpc.Messagi
         GetConversationsGrpcRequest request,
         ServerCallContext context)
     {
+        var userId = context.GetAuthenticatedUserId();
+
         var query = new GetConversationsQuery(
-            UserId: ParseGuid(request.UserId),
+            UserId: userId,
             Cursor: request.HasCursor ? request.Cursor : null,
             PageSize: request.HasPageSize ? request.PageSize : 20);
 
@@ -127,9 +141,11 @@ public sealed class MessagingGrpcService(ISender sender) : MessagingGrpc.Messagi
         GetConversationMessagesGrpcRequest request,
         ServerCallContext context)
     {
+        var viewerUserId = context.GetAuthenticatedUserId();
+
         var query = new GetConversationMessagesQuery(
             ConversationId: ParseGuid(request.ConversationId),
-            ViewerUserId: ParseGuid(request.ViewerUserId),
+            ViewerUserId: viewerUserId,
             Cursor: request.HasCursor ? request.Cursor : null,
             PageSize: request.HasPageSize ? request.PageSize : 30);
 

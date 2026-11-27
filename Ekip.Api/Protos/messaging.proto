@@ -17,8 +17,7 @@ service MessagingGrpc {
 }
 
 message StartDirectConversationGrpcRequest {
-  string requester_id = 1;
-  string target_user_id = 2;
+  string target_user_id = 1;
 }
 
 message StartDirectConversationGrpcResponse {
@@ -42,14 +41,13 @@ message GeoLocationGrpcInput {
 
 message SendMessageGrpcRequest {
   string idempotency_key = 1;
-  string sender_id = 2;
-  string conversation_id = 3;
-  int32 type = 4;
-  optional string content_text = 5;
-  optional ChatAttachmentGrpcInput attachment = 6;
-  optional GeoLocationGrpcInput location = 7;
-  optional string referenced_entity_id = 8;
-  optional string reply_to_message_id = 9;
+  string conversation_id = 2;
+  int32 type = 3;
+  optional string content_text = 4;
+  optional ChatAttachmentGrpcInput attachment = 5;
+  optional GeoLocationGrpcInput location = 6;
+  optional string referenced_entity_id = 7;
+  optional string reply_to_message_id = 8;
 }
 
 message SendMessageGrpcResponse {
@@ -57,20 +55,17 @@ message SendMessageGrpcResponse {
 }
 
 message MarkAsReadGrpcRequest {
-  string user_id = 1;
-  string conversation_id = 2;
-  string last_read_message_id = 3;
+  string conversation_id = 1;
+  string last_read_message_id = 2;
 }
 
 message EditChatMessageGrpcRequest {
-  string editor_user_id = 1;
-  string message_id = 2;
-  string new_content_text = 3;
+  string message_id = 1;
+  string new_content_text = 2;
 }
 
 message DeleteChatMessageGrpcRequest {
-  string actor_user_id = 1;
-  string message_id = 2;
+  string message_id = 1;
 }
 
 message MessagingActionGrpcResponse {
@@ -78,9 +73,8 @@ message MessagingActionGrpcResponse {
 }
 
 message GetConversationsGrpcRequest {
-  string user_id = 1;
-  optional string cursor = 2;
-  optional int32 page_size = 3;
+  optional string cursor = 1;
+  optional int32 page_size = 2;
 }
 
 message ConversationListItemGrpcDto {
@@ -104,9 +98,8 @@ message GetConversationsGrpcResponse {
 
 message GetConversationMessagesGrpcRequest {
   string conversation_id = 1;
-  string viewer_user_id = 2;
-  optional string cursor = 3;
-  optional int32 page_size = 4;
+  optional string cursor = 2;
+  optional int32 page_size = 3;
 }
 
 message ChatAttachmentGrpcDto {

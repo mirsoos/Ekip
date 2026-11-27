@@ -7,11 +7,13 @@ using Ekip.Application.Features.Discount.Queries.ValidatePromoCode;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Ekip.Api.gRPC.Services;
 
 public sealed class PromoCodeGrpcService(ISender sender) : PromoCodeGrpc.PromoCodeGrpcBase
 {
+    [Authorize(Policy = AdminAuthConstants.CommercialOrAbovePolicy)]
     public override async Task<CreatePromoCodeGrpcResponse> CreatePromoCode(
         CreatePromoCodeGrpcRequest request,
         ServerCallContext context)
@@ -30,12 +32,13 @@ public sealed class PromoCodeGrpcService(ISender sender) : PromoCodeGrpc.PromoCo
         return new CreatePromoCodeGrpcResponse { PromoCodeId = promoId.ToString("D") };
     }
 
+    [Authorize]
     public override async Task<ConsumePromoCodeGrpcResponse> ConsumePromoCode(
         ConsumePromoCodeGrpcRequest request,
         ServerCallContext context)
     {
         var command = new ConsumePromoCodeCommand(
-            UserId: ParseGuid(request.UserId),
+            UserId: context.GetAuthenticatedUserId(),
             Code: request.Code,
             OriginalPrice: ParseDecimal(request.OriginalPrice));
 
@@ -53,12 +56,13 @@ public sealed class PromoCodeGrpcService(ISender sender) : PromoCodeGrpc.PromoCo
         };
     }
 
+    [Authorize]
     public override async Task<ValidatePromoCodeGrpcResponse> ValidatePromoCode(
         ValidatePromoCodeGrpcRequest request,
         ServerCallContext context)
     {
         var query = new ValidatePromoCodeQuery(
-            UserId: ParseGuid(request.UserId),
+            UserId: context.GetAuthenticatedUserId(),
             Code: request.Code,
             OriginalPrice: ParseDecimal(request.OriginalPrice));
 

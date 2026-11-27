@@ -33,19 +33,19 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
         var userClient = new UserGrpc.UserGrpcClient(channel);
         var messagingClient = new MessagingGrpc.MessagingGrpcClient(channel);
 
-        var userA = await RegisterTestUserAsync(userClient, "direct_a");
-        var userB = await RegisterTestUserAsync(userClient, "direct_b");
+        var (userA, tokenA) = await RegisterAndLoginTestUserAsync(userClient, "direct_a");
+        var (userB, tokenB) = await RegisterAndLoginTestUserAsync(userClient, "direct_b");
 
         // Fire 8 concurrent requests in both directions (A -> B and B -> A)
         var tasks = Enumerable.Range(0, 8).Select(async i =>
         {
-            var req = i % 2 == 0
-                ? new StartDirectConversationGrpcRequest { RequesterId = userA.ToString("D"), TargetUserId = userB.ToString("D") }
-                : new StartDirectConversationGrpcRequest { RequesterId = userB.ToString("D"), TargetUserId = userA.ToString("D") };
+            var (req, token) = i % 2 == 0
+                ? (new StartDirectConversationGrpcRequest { TargetUserId = userB.ToString("D") }, tokenA)
+                : (new StartDirectConversationGrpcRequest { TargetUserId = userA.ToString("D") }, tokenB);
 
             try
             {
-                var res = await messagingClient.StartDirectConversationAsync(req);
+                var res = await messagingClient.StartDirectConversationAsync(req, headers: AuthHeaders(token));
                 return (Guid?)Guid.Parse(res.ConversationId);
             }
             catch (RpcException ex) when (ex.StatusCode == StatusCode.FailedPrecondition)
@@ -60,16 +60,12 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
         var conversationId = Assert.Single(createdIds);
 
         // Subsequent calls from either direction must return the exact same ConversationId
-        var checkAB = await messagingClient.StartDirectConversationAsync(new StartDirectConversationGrpcRequest
-        {
-            RequesterId = userA.ToString("D"),
-            TargetUserId = userB.ToString("D")
-        });
-        var checkBA = await messagingClient.StartDirectConversationAsync(new StartDirectConversationGrpcRequest
-        {
-            RequesterId = userB.ToString("D"),
-            TargetUserId = userA.ToString("D")
-        });
+        var checkAB = await messagingClient.StartDirectConversationAsync(
+            new StartDirectConversationGrpcRequest { TargetUserId = userB.ToString("D") },
+            headers: AuthHeaders(tokenA));
+        var checkBA = await messagingClient.StartDirectConversationAsync(
+            new StartDirectConversationGrpcRequest { TargetUserId = userA.ToString("D") },
+            headers: AuthHeaders(tokenB));
 
         Assert.Equal(conversationId, Guid.Parse(checkAB.ConversationId));
         Assert.Equal(conversationId, Guid.Parse(checkBA.ConversationId));
@@ -100,41 +96,36 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
         var relationClient = new UserRelationGrpc.UserRelationGrpcClient(channel);
         var messagingClient = new MessagingGrpc.MessagingGrpcClient(channel);
 
-        var alice = await RegisterTestUserAsync(userClient, "alice_blk");
+        var (alice, aliceToken) = await RegisterAndLoginTestUserAsync(userClient, "alice_blk");
         var (bob, bobToken) = await RegisterAndLoginTestUserAsync(userClient, "bob_blk");
 
-        var startRes = await messagingClient.StartDirectConversationAsync(new StartDirectConversationGrpcRequest
-        {
-            RequesterId = alice.ToString("D"),
-            TargetUserId = bob.ToString("D")
-        });
+        var startRes = await messagingClient.StartDirectConversationAsync(
+            new StartDirectConversationGrpcRequest { TargetUserId = bob.ToString("D") },
+            headers: AuthHeaders(aliceToken));
         var conversationId = startRes.ConversationId;
 
         var firstMsgRes = await messagingClient.SendMessageAsync(new SendMessageGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-            SenderId = alice.ToString("D"),
             ConversationId = conversationId,
             Type = (int)ChatMessageType.Text,
             ContentText = "Hello Bob before block!"
-        });
+        }, headers: AuthHeaders(aliceToken));
 
         // Bob blocks Alice mid-conversation
-        await relationClient.BlockUserAsync(new BlockUserGrpcRequest
-        {
-            TargetUserId = alice.ToString("D")
-        }, headers: AuthHeaders(bobToken));
+        await relationClient.BlockUserAsync(
+            new BlockUserGrpcRequest { TargetUserId = alice.ToString("D") },
+            headers: AuthHeaders(bobToken));
 
         // 1. Alice cannot send new messages
         var aliceSendEx = await Assert.ThrowsAsync<RpcException>(() =>
             messagingClient.SendMessageAsync(new SendMessageGrpcRequest
             {
                 IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-                SenderId = alice.ToString("D"),
                 ConversationId = conversationId,
                 Type = (int)ChatMessageType.Text,
                 ContentText = "Are you there?"
-            }).ResponseAsync);
+            }, headers: AuthHeaders(aliceToken)).ResponseAsync);
         AssertRpcError(aliceSendEx, StatusCode.PermissionDenied, MessagingErrors.DirectChatBlocked.Code);
 
         // 2. Bob also cannot send messages while block is active
@@ -142,46 +133,40 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
             messagingClient.SendMessageAsync(new SendMessageGrpcRequest
             {
                 IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-                SenderId = bob.ToString("D"),
                 ConversationId = conversationId,
                 Type = (int)ChatMessageType.Text,
                 ContentText = "Testing while blocked"
-            }).ResponseAsync);
+            }, headers: AuthHeaders(bobToken)).ResponseAsync);
         AssertRpcError(bobSendEx, StatusCode.PermissionDenied, MessagingErrors.DirectChatBlocked.Code);
 
         // 3. Alice cannot edit her previous message in a blocked chat
         var editEx = await Assert.ThrowsAsync<RpcException>(() =>
             messagingClient.EditChatMessageAsync(new EditChatMessageGrpcRequest
             {
-                EditorUserId = alice.ToString("D"),
                 MessageId = firstMsgRes.MessageId,
                 NewContentText = "Trying to edit while blocked"
-            }).ResponseAsync);
+            }, headers: AuthHeaders(aliceToken)).ResponseAsync);
         AssertRpcError(editEx, StatusCode.PermissionDenied, MessagingErrors.DirectChatBlocked.Code);
 
         // 4. Starting direct conversation while blocked fails
         var startEx = await Assert.ThrowsAsync<RpcException>(() =>
-            messagingClient.StartDirectConversationAsync(new StartDirectConversationGrpcRequest
-            {
-                RequesterId = alice.ToString("D"),
-                TargetUserId = bob.ToString("D")
-            }).ResponseAsync);
+            messagingClient.StartDirectConversationAsync(
+                new StartDirectConversationGrpcRequest { TargetUserId = bob.ToString("D") },
+                headers: AuthHeaders(aliceToken)).ResponseAsync);
         AssertRpcError(startEx, StatusCode.PermissionDenied, MessagingErrors.DirectChatBlocked.Code);
 
         // Bob unblocks Alice => messaging resumes cleanly
-        await relationClient.UnblockUserAsync(new UnblockUserGrpcRequest
-        {
-            TargetUserId = alice.ToString("D")
-        }, headers: AuthHeaders(bobToken));
+        await relationClient.UnblockUserAsync(
+            new UnblockUserGrpcRequest { TargetUserId = alice.ToString("D") },
+            headers: AuthHeaders(bobToken));
 
         var resumedMsg = await messagingClient.SendMessageAsync(new SendMessageGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-            SenderId = alice.ToString("D"),
             ConversationId = conversationId,
             Type = (int)ChatMessageType.Text,
             ContentText = "Unblocked now!"
-        });
+        }, headers: AuthHeaders(aliceToken));
         Assert.NotEqual(Guid.Empty, Guid.Parse(resumedMsg.MessageId));
     }
 
@@ -192,30 +177,27 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
         var userClient = new UserGrpc.UserGrpcClient(channel);
         var messagingClient = new MessagingGrpc.MessagingGrpcClient(channel);
 
-        var sender = await RegisterTestUserAsync(userClient, "idem_sender");
-        var receiver = await RegisterTestUserAsync(userClient, "idem_receiver");
+        var (sender, senderToken) = await RegisterAndLoginTestUserAsync(userClient, "idem_sender");
+        var (receiver, receiverToken) = await RegisterAndLoginTestUserAsync(userClient, "idem_receiver");
 
-        var convRes = await messagingClient.StartDirectConversationAsync(new StartDirectConversationGrpcRequest
-        {
-            RequesterId = sender.ToString("D"),
-            TargetUserId = receiver.ToString("D")
-        });
+        var convRes = await messagingClient.StartDirectConversationAsync(
+            new StartDirectConversationGrpcRequest { TargetUserId = receiver.ToString("D") },
+            headers: AuthHeaders(senderToken));
         var conversationId = Guid.Parse(convRes.ConversationId);
         var idempotencyKey = Guid.CreateVersion7();
 
         var request = new SendMessageGrpcRequest
         {
             IdempotencyKey = idempotencyKey.ToString("D"),
-            SenderId = sender.ToString("D"),
             ConversationId = conversationId.ToString("D"),
             Type = (int)ChatMessageType.Text,
             ContentText = "Exactly once delivery!"
         };
 
         // 1st send
-        var res1 = await messagingClient.SendMessageAsync(request);
+        var res1 = await messagingClient.SendMessageAsync(request, headers: AuthHeaders(senderToken));
         // 2nd send (hits Redis cache)
-        var res2 = await messagingClient.SendMessageAsync(request);
+        var res2 = await messagingClient.SendMessageAsync(request, headers: AuthHeaders(senderToken));
         Assert.Equal(res1.MessageId, res2.MessageId);
 
         // Evict Redis idempotency key to simulate TTL expiration / Redis failover
@@ -227,18 +209,17 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
         }
 
         // 3rd send (Redis misses => hits PostgreSQL (sender_id, idempotency_key) fallback without 23505 error!)
-        var res3 = await messagingClient.SendMessageAsync(request);
+        var res3 = await messagingClient.SendMessageAsync(request, headers: AuthHeaders(senderToken));
         Assert.Equal(res1.MessageId, res3.MessageId);
 
         // Receiver using the SAME idempotencyKey GUID succeeds (scoped per sender_id)
         var receiverMsg = await messagingClient.SendMessageAsync(new SendMessageGrpcRequest
         {
             IdempotencyKey = idempotencyKey.ToString("D"),
-            SenderId = receiver.ToString("D"),
             ConversationId = conversationId.ToString("D"),
             Type = (int)ChatMessageType.Text,
             ContentText = "Same key from different user works!"
-        });
+        }, headers: AuthHeaders(receiverToken));
         Assert.NotEqual(res1.MessageId, receiverMsg.MessageId);
 
         using var dbScope = Factory.Services.CreateScope();
@@ -265,10 +246,10 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
         var nowUtc = DateTime.UtcNow;
         var cityId = await GetOrCreateTestCityIdAsync();
         var (hostId, hostToken) = await RegisterAndLoginTestUserAsync(userClient, "grp_host");
-        var (member1, member1Token) = await RegisterAndLoginTestUserAsync(userClient, "grp_m1");
-        var (member2, member2Token) = await RegisterAndLoginTestUserAsync(userClient, "grp_m2");
+        var (_, member1Token) = await RegisterAndLoginTestUserAsync(userClient, "grp_m1");
+        var (_, member2Token) = await RegisterAndLoginTestUserAsync(userClient, "grp_m2");
         var (member3, member3Token) = await RegisterAndLoginTestUserAsync(userClient, "grp_m3");
-        var stranger = await RegisterTestUserAsync(userClient, "grp_stranger");
+        var (_, strangerToken) = await RegisterAndLoginTestUserAsync(userClient, "grp_stranger");
 
         var createEkipReq = new CreateEkipGrpcRequest
         {
@@ -340,31 +321,28 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
         var strangerReadEx = await Assert.ThrowsAsync<RpcException>(() =>
             messagingClient.GetConversationMessagesAsync(new GetConversationMessagesGrpcRequest
             {
-                ConversationId = groupConversationId.ToString("D"),
-                ViewerUserId = stranger.ToString("D")
-            }).ResponseAsync);
+                ConversationId = groupConversationId.ToString("D")
+            }, headers: AuthHeaders(strangerToken)).ResponseAsync);
         AssertRpcError(strangerReadEx, StatusCode.FailedPrecondition, MessagingErrors.ParticipantNotActive.Code);
 
         // 4. High-Concurrency Send Storm: Host, member1, and member2 send 2 messages each (6 messages total) concurrently
-        var senders = new[] { hostId, member1, member2, hostId, member1, member2 };
-        var sendTasks = senders.Select((sId, idx) =>
+        var senderTokens = new[] { hostToken, member1Token, member2Token, hostToken, member1Token, member2Token };
+        var sendTasks = senderTokens.Select((sToken, idx) =>
             messagingClient.SendMessageAsync(new SendMessageGrpcRequest
             {
                 IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-                SenderId = sId.ToString("D"),
                 ConversationId = groupConversationId.ToString("D"),
                 Type = (int)ChatMessageType.Text,
                 ContentText = $"Concurrent group message #{idx + 1}"
-            }).ResponseAsync);
+            }, headers: AuthHeaders(sToken)).ResponseAsync);
 
         var sendResponses = await Task.WhenAll(sendTasks);
         Assert.Equal(6, sendResponses.Length);
 
         // member3 did not send any of the 6 user messages => UnreadCount must be exactly 6 (SystemEvents did NOT inflate UnreadCount!)
-        var member3Convs = await messagingClient.GetConversationsAsync(new GetConversationsGrpcRequest
-        {
-            UserId = member3.ToString("D")
-        });
+        var member3Convs = await messagingClient.GetConversationsAsync(
+            new GetConversationsGrpcRequest(),
+            headers: AuthHeaders(member3Token));
         var member3GroupItem = Assert.Single(member3Convs.Items, c => c.Id == groupConversationId.ToString("D"));
         Assert.Equal(6, member3GroupItem.UnreadCount);
 
@@ -372,31 +350,27 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
         var messagesPage = await messagingClient.GetConversationMessagesAsync(new GetConversationMessagesGrpcRequest
         {
             ConversationId = groupConversationId.ToString("D"),
-            ViewerUserId = member3.ToString("D"),
             PageSize = 20
-        });
+        }, headers: AuthHeaders(member3Token));
         var newestMsgId = messagesPage.Items.First().Id;
         var oldestMsgId = messagesPage.Items.Last().Id;
 
         await messagingClient.MarkAsReadAsync(new MarkAsReadGrpcRequest
         {
-            UserId = member3.ToString("D"),
             ConversationId = groupConversationId.ToString("D"),
             LastReadMessageId = newestMsgId
-        });
+        }, headers: AuthHeaders(member3Token));
 
         // Out-of-order older message ID should not regress read pointer or inflate UnreadCount
         await messagingClient.MarkAsReadAsync(new MarkAsReadGrpcRequest
         {
-            UserId = member3.ToString("D"),
             ConversationId = groupConversationId.ToString("D"),
             LastReadMessageId = oldestMsgId
-        });
+        }, headers: AuthHeaders(member3Token));
 
-        var member3ConvsAfterRead = await messagingClient.GetConversationsAsync(new GetConversationsGrpcRequest
-        {
-            UserId = member3.ToString("D")
-        });
+        var member3ConvsAfterRead = await messagingClient.GetConversationsAsync(
+            new GetConversationsGrpcRequest(),
+            headers: AuthHeaders(member3Token));
         Assert.Equal(0, Assert.Single(member3ConvsAfterRead.Items).UnreadCount);
 
         // 6. Kick member3 from the Ekip => MemberKickedSyncConversationConsumer revokes chat access
@@ -428,19 +402,17 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
             messagingClient.SendMessageAsync(new SendMessageGrpcRequest
             {
                 IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-                SenderId = member3.ToString("D"),
                 ConversationId = groupConversationId.ToString("D"),
                 Type = (int)ChatMessageType.Text,
                 ContentText = "Should fail after kick"
-            }).ResponseAsync);
+            }, headers: AuthHeaders(member3Token)).ResponseAsync);
         AssertRpcError(kickedSendEx, StatusCode.FailedPrecondition, MessagingErrors.ParticipantNotActive.Code);
 
         var kickedReadEx = await Assert.ThrowsAsync<RpcException>(() =>
             messagingClient.GetConversationMessagesAsync(new GetConversationMessagesGrpcRequest
             {
-                ConversationId = groupConversationId.ToString("D"),
-                ViewerUserId = member3.ToString("D")
-            }).ResponseAsync);
+                ConversationId = groupConversationId.ToString("D")
+            }, headers: AuthHeaders(member3Token)).ResponseAsync);
         AssertRpcError(kickedReadEx, StatusCode.FailedPrecondition, MessagingErrors.ParticipantNotActive.Code);
     }
 
@@ -451,24 +423,20 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
         var userClient = new UserGrpc.UserGrpcClient(channel);
         var messagingClient = new MessagingGrpc.MessagingGrpcClient(channel);
 
-        var user1 = await RegisterTestUserAsync(userClient, " rich_u1");
-        var user2 = await RegisterTestUserAsync(userClient, "rich_u2");
-        var user3 = await RegisterTestUserAsync(userClient, "rich_u3");
+        var (_, token1) = await RegisterAndLoginTestUserAsync(userClient, "rich_u1");
+        var (user2, token2) = await RegisterAndLoginTestUserAsync(userClient, "rich_u2");
+        var (user3, _) = await RegisterAndLoginTestUserAsync(userClient, "rich_u3");
 
         // Conversation 1 (with messages)
-        var conv1Res = await messagingClient.StartDirectConversationAsync(new StartDirectConversationGrpcRequest
-        {
-            RequesterId = user1.ToString("D"),
-            TargetUserId = user2.ToString("D")
-        });
+        var conv1Res = await messagingClient.StartDirectConversationAsync(
+            new StartDirectConversationGrpcRequest { TargetUserId = user2.ToString("D") },
+            headers: AuthHeaders(token1));
         var conv1Id = conv1Res.ConversationId;
 
         // Conversation 2 (empty conversation with 0 messages to test COALESCE(last_message_at_utc, created_at_utc) pagination!)
-        var conv2Res = await messagingClient.StartDirectConversationAsync(new StartDirectConversationGrpcRequest
-        {
-            RequesterId = user1.ToString("D"),
-            TargetUserId = user3.ToString("D")
-        });
+        var conv2Res = await messagingClient.StartDirectConversationAsync(
+            new StartDirectConversationGrpcRequest { TargetUserId = user3.ToString("D") },
+            headers: AuthHeaders(token1));
         var conv2Id = conv2Res.ConversationId;
 
         // Send Image Attachment message + Location message + Text Reply in Conversation 1
@@ -476,7 +444,6 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
         var imgMsg = await messagingClient.SendMessageAsync(new SendMessageGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-            SenderId = user1.ToString("D"),
             ConversationId = conv1Id,
             Type = (int)ChatMessageType.Image,
             ContentText = "Photo from cafe",
@@ -489,32 +456,29 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
                 Width = 1920,
                 Height = 1080
             }
-        });
+        }, headers: AuthHeaders(token1));
 
         var locMsg = await messagingClient.SendMessageAsync(new SendMessageGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-            SenderId = user2.ToString("D"),
             ConversationId = conv1Id,
             Type = (int)ChatMessageType.Location,
             Location = new GeoLocationGrpcInput { Latitude = 35.6892, Longitude = 51.3890 },
             ReplyToMessageId = imgMsg.MessageId
-        });
+        }, headers: AuthHeaders(token2));
 
         var lastTextMsg = await messagingClient.SendMessageAsync(new SendMessageGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-            SenderId = user1.ToString("D"),
             ConversationId = conv1Id,
             Type = (int)ChatMessageType.Text,
             ContentText = "Original last message"
-        });
+        }, headers: AuthHeaders(token1));
 
         // Capture LastMessageAtUtc before edit
-        var convListBeforeEdit = await messagingClient.GetConversationsAsync(new GetConversationsGrpcRequest
-        {
-            UserId = user1.ToString("D")
-        });
+        var convListBeforeEdit = await messagingClient.GetConversationsAsync(
+            new GetConversationsGrpcRequest(),
+            headers: AuthHeaders(token1));
         var conv1Before = Assert.Single(convListBeforeEdit.Items, c => c.Id == conv1Id);
         var originalLastMsgTimestamp = conv1Before.LastMessageAtUtc;
 
@@ -523,58 +487,46 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
         // Edit the last message => preview updates, but LastMessageAtUtc MUST NOT change!
         await messagingClient.EditChatMessageAsync(new EditChatMessageGrpcRequest
         {
-            EditorUserId = user1.ToString("D"),
             MessageId = lastTextMsg.MessageId,
             NewContentText = "Edited last message"
-        });
+        }, headers: AuthHeaders(token1));
 
-        var convListAfterEdit = await messagingClient.GetConversationsAsync(new GetConversationsGrpcRequest
-        {
-            UserId = user1.ToString("D")
-        });
+        var convListAfterEdit = await messagingClient.GetConversationsAsync(
+            new GetConversationsGrpcRequest(),
+            headers: AuthHeaders(token1));
         var conv1AfterEdit = Assert.Single(convListAfterEdit.Items, c => c.Id == conv1Id);
         Assert.Equal("Edited last message", conv1AfterEdit.LastMessagePreview);
         Assert.Equal(originalLastMsgTimestamp, conv1AfterEdit.LastMessageAtUtc);
 
         // user2 cannot delete user1's message in Direct Chat
         var unauthorizedDelEx = await Assert.ThrowsAsync<RpcException>(() =>
-            messagingClient.DeleteChatMessageAsync(new DeleteChatMessageGrpcRequest
-            {
-                ActorUserId = user2.ToString("D"),
-                MessageId = lastTextMsg.MessageId
-            }).ResponseAsync);
+            messagingClient.DeleteChatMessageAsync(
+                new DeleteChatMessageGrpcRequest { MessageId = lastTextMsg.MessageId },
+                headers: AuthHeaders(token2)).ResponseAsync);
         AssertRpcError(unauthorizedDelEx, StatusCode.PermissionDenied, MessagingErrors.UnauthorizedMessageDelete.Code);
 
         // user1 deletes their last message => preview becomes "[Message deleted]" and LastMessageAtUtc stays unchanged
-        await messagingClient.DeleteChatMessageAsync(new DeleteChatMessageGrpcRequest
-        {
-            ActorUserId = user1.ToString("D"),
-            MessageId = lastTextMsg.MessageId
-        });
+        await messagingClient.DeleteChatMessageAsync(
+            new DeleteChatMessageGrpcRequest { MessageId = lastTextMsg.MessageId },
+            headers: AuthHeaders(token1));
 
-        var convListAfterDelete = await messagingClient.GetConversationsAsync(new GetConversationsGrpcRequest
-        {
-            UserId = user1.ToString("D")
-        });
+        var convListAfterDelete = await messagingClient.GetConversationsAsync(
+            new GetConversationsGrpcRequest(),
+            headers: AuthHeaders(token1));
         var conv1AfterDelete = Assert.Single(convListAfterDelete.Items, c => c.Id == conv1Id);
         Assert.Equal("[Message deleted]", conv1AfterDelete.LastMessagePreview);
         Assert.Equal(originalLastMsgTimestamp, conv1AfterDelete.LastMessageAtUtc);
 
         // Keyset Pagination across Conversations (PageSize = 1: Page 1 gets conv1, Page 2 gets message-less conv2!)
-        var convPage1 = await messagingClient.GetConversationsAsync(new GetConversationsGrpcRequest
-        {
-            UserId = user1.ToString("D"),
-            PageSize = 1
-        });
+        var convPage1 = await messagingClient.GetConversationsAsync(
+            new GetConversationsGrpcRequest { PageSize = 1 },
+            headers: AuthHeaders(token1));
         Assert.True(convPage1.HasMore);
         Assert.Equal(conv1Id, Assert.Single(convPage1.Items).Id);
 
-        var convPage2 = await messagingClient.GetConversationsAsync(new GetConversationsGrpcRequest
-        {
-            UserId = user1.ToString("D"),
-            Cursor = convPage1.NextCursor,
-            PageSize = 1
-        });
+        var convPage2 = await messagingClient.GetConversationsAsync(
+            new GetConversationsGrpcRequest { Cursor = convPage1.NextCursor, PageSize = 1 },
+            headers: AuthHeaders(token1));
         Assert.False(convPage2.HasMore);
         Assert.Equal(conv2Id, Assert.Single(convPage2.Items).Id);
 
@@ -582,9 +534,8 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
         var msgPage1 = await messagingClient.GetConversationMessagesAsync(new GetConversationMessagesGrpcRequest
         {
             ConversationId = conv1Id,
-            ViewerUserId = user1.ToString("D"),
             PageSize = 1
-        });
+        }, headers: AuthHeaders(token1));
         Assert.True(msgPage1.HasMore);
         var fetchedLocMsg = Assert.Single(msgPage1.Items);
         Assert.Equal(locMsg.MessageId, fetchedLocMsg.Id);
@@ -595,10 +546,9 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
         var msgPage2 = await messagingClient.GetConversationMessagesAsync(new GetConversationMessagesGrpcRequest
         {
             ConversationId = conv1Id,
-            ViewerUserId = user1.ToString("D"),
             Cursor = msgPage1.NextCursor,
             PageSize = 1
-        });
+        }, headers: AuthHeaders(token1));
         Assert.False(msgPage2.HasMore);
         var fetchedImgMsg = Assert.Single(msgPage2.Items);
         Assert.Equal(imgMsg.MessageId, fetchedImgMsg.Id);
@@ -609,31 +559,27 @@ public sealed class MessagingTests(IntegrationTestWebAppFactory factory)
 
         // Validation Guards: Tampered cursors and NaN coordinates must return 400 InvalidArgument
         var badConvCursorEx = await Assert.ThrowsAsync<RpcException>(() =>
-            messagingClient.GetConversationsAsync(new GetConversationsGrpcRequest
-            {
-                UserId = user1.ToString("D"),
-                Cursor = "tampered-cursor-payload"
-            }).ResponseAsync);
+            messagingClient.GetConversationsAsync(
+                new GetConversationsGrpcRequest { Cursor = "tampered-cursor-payload" },
+                headers: AuthHeaders(token1)).ResponseAsync);
         AssertRpcError(badConvCursorEx, StatusCode.InvalidArgument, EkipErrors.InvalidCursor.Code);
 
         var badMsgCursorEx = await Assert.ThrowsAsync<RpcException>(() =>
             messagingClient.GetConversationMessagesAsync(new GetConversationMessagesGrpcRequest
             {
                 ConversationId = conv1Id,
-                ViewerUserId = user1.ToString("D"),
                 Cursor = "not-a-uuid"
-            }).ResponseAsync);
+            }, headers: AuthHeaders(token1)).ResponseAsync);
         AssertRpcError(badMsgCursorEx, StatusCode.InvalidArgument, EkipErrors.InvalidCursor.Code);
 
         var nanLocEx = await Assert.ThrowsAsync<RpcException>(() =>
             messagingClient.SendMessageAsync(new SendMessageGrpcRequest
             {
                 IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-                SenderId = user1.ToString("D"),
                 ConversationId = conv1Id,
                 Type = (int)ChatMessageType.Location,
                 Location = new GeoLocationGrpcInput { Latitude = double.NaN, Longitude = 51.0 }
-            }).ResponseAsync);
+            }, headers: AuthHeaders(token1)).ResponseAsync);
         AssertRpcError(nanLocEx, StatusCode.InvalidArgument, LocationErrors.InvalidLatitude.Code);
     }
 }

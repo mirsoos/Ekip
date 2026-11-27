@@ -1,5 +1,4 @@
-﻿using Ekip.Api.gRPC;
-using Ekip.Api.Grpc.Ai;
+﻿using Ekip.Api.Grpc.Ai;
 using Ekip.Application.Features.AI.Commands.DeleteAiConversation;
 using Ekip.Application.Features.AI.Commands.RenameAiConversation;
 using Ekip.Application.Features.AI.Commands.SendAiMessage;
@@ -11,17 +10,21 @@ using Ekip.Domain.Enums.AI;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Ekip.Api.gRPC.Services;
 
+[Authorize]
 public sealed class AiGrpcService(ISender sender) : AiGrpc.AiGrpcBase
 {
     public override async Task<StartAiConversationGrpcResponse> StartAiConversation(
         StartAiConversationGrpcRequest request,
         ServerCallContext context)
     {
+        var userId = context.GetAuthenticatedUserId();
+
         var command = new StartAiConversationCommand(
-            UserId: ParseGuid(request.UserId),
+            UserId: userId,
             ContextMode: (AIContextMode)request.ContextMode,
             Title: request.HasTitle ? request.Title : null);
 
@@ -38,8 +41,10 @@ public sealed class AiGrpcService(ISender sender) : AiGrpc.AiGrpcBase
         RenameAiConversationGrpcRequest request,
         ServerCallContext context)
     {
+        var userId = context.GetAuthenticatedUserId();
+
         var command = new RenameAiConversationCommand(
-            UserId: ParseGuid(request.UserId),
+            UserId: userId,
             ConversationId: ParseGuid(request.ConversationId),
             Title: request.Title);
 
@@ -53,8 +58,10 @@ public sealed class AiGrpcService(ISender sender) : AiGrpc.AiGrpcBase
         DeleteAiConversationGrpcRequest request,
         ServerCallContext context)
     {
+        var userId = context.GetAuthenticatedUserId();
+
         var command = new DeleteAiConversationCommand(
-            UserId: ParseGuid(request.UserId),
+            UserId: userId,
             ConversationId: ParseGuid(request.ConversationId));
 
         var result = await sender.Send(command, context.CancellationToken);
@@ -67,8 +74,10 @@ public sealed class AiGrpcService(ISender sender) : AiGrpc.AiGrpcBase
         SendAiMessageGrpcRequest request,
         ServerCallContext context)
     {
+        var userId = context.GetAuthenticatedUserId();
+
         var command = new SendAiMessageCommand(
-            UserId: ParseGuid(request.UserId),
+            UserId: userId,
             ConversationId: ParseGuid(request.ConversationId),
             IdempotencyKey: ParseGuid(request.IdempotencyKey),
             Content: request.Content);
@@ -97,8 +106,10 @@ public sealed class AiGrpcService(ISender sender) : AiGrpc.AiGrpcBase
         GetUserAiConversationsGrpcRequest request,
         ServerCallContext context)
     {
+        var userId = context.GetAuthenticatedUserId();
+
         var query = new GetUserAiConversationsQuery(
-            UserId: ParseGuid(request.UserId),
+            UserId: userId,
             Cursor: request.HasCursor ? request.Cursor : null,
             PageSize: request.HasPageSize ? request.PageSize : 20);
 
@@ -137,8 +148,10 @@ public sealed class AiGrpcService(ISender sender) : AiGrpc.AiGrpcBase
         GetAiConversationMessagesGrpcRequest request,
         ServerCallContext context)
     {
+        var userId = context.GetAuthenticatedUserId();
+
         var query = new GetAiConversationMessagesQuery(
-            UserId: ParseGuid(request.UserId),
+            UserId: userId,
             ConversationId: ParseGuid(request.ConversationId),
             Cursor: request.HasCursor ? request.Cursor : null,
             PageSize: request.HasPageSize ? request.PageSize : 20);
@@ -179,7 +192,9 @@ public sealed class AiGrpcService(ISender sender) : AiGrpc.AiGrpcBase
         GetAiQuotaStatusGrpcRequest request,
         ServerCallContext context)
     {
-        var query = new GetAiQuotaStatusQuery(ParseGuid(request.UserId));
+        var userId = context.GetAuthenticatedUserId();
+
+        var query = new GetAiQuotaStatusQuery(userId);
         var result = await sender.Send(query, context.CancellationToken);
         var status = result.GetValueOrThrowRpc();
 

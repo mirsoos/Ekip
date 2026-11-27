@@ -5,18 +5,20 @@ using Ekip.Application.Features.Moderation.Commands.SubmitAbuseReport;
 using Ekip.Domain.Enums.Moderation;
 using Grpc.Core;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Ekip.Api.gRPC.Services;
 
 public sealed class ModerationGrpcService(ISender sender) : ModerationGrpc.ModerationGrpcBase
 {
+    [Authorize]
     public override async Task<SubmitAbuseReportGrpcResponse> SubmitAbuseReport(
         SubmitAbuseReportGrpcRequest request,
         ServerCallContext context)
     {
         var command = new SubmitAbuseReportCommand(
             IdempotencyKey: ParseGuid(request.IdempotencyKey),
-            ReporterId: ParseGuid(request.ReporterId),
+            ReporterId: context.GetAuthenticatedUserId(),
             TargetId: ParseGuid(request.TargetId),
             TargetType: (ReportTargetType)request.TargetType,
             Reason: (ReportReasonCategory)request.Reason,
@@ -32,13 +34,14 @@ public sealed class ModerationGrpcService(ISender sender) : ModerationGrpc.Moder
         };
     }
 
+    [Authorize(Policy = AdminAuthConstants.ModeratorOrAbovePolicy)]
     public override async Task<ModerationActionGrpcResponse> ResolveAbuseReport(
         ResolveAbuseReportGrpcRequest request,
         ServerCallContext context)
     {
         var command = new ResolveAbuseReportCommand(
             ReportId: ParseGuid(request.ReportId),
-            AdminId: ParseGuid(request.AdminId),
+            AdminId: context.GetAuthenticatedUserId(),
             PenalizeTarget: request.PenalizeTarget,
             AdminNote: request.AdminNote);
 

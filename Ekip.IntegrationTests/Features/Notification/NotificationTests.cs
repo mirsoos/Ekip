@@ -1,8 +1,10 @@
-﻿using Ekip.Api.Grpc.Discount;
+﻿using Ekip.Api.Grpc.Admin;
+using Ekip.Api.Grpc.Discount;
 using Ekip.Api.Grpc.Moderation;
 using Ekip.Api.Grpc.Notification;
 using Ekip.Api.Grpc.Support;
 using Ekip.Api.Grpc.User;
+using Ekip.Domain.Enums.Admin;
 using Ekip.Domain.Enums.Moderation;
 using Ekip.Domain.Enums.Notification;
 using Ekip.Domain.Enums.Support;
@@ -23,6 +25,7 @@ public sealed class NotificationTests(IntegrationTestWebAppFactory factory)
     {
         using var channel = CreateGrpcChannel();
         var userClient = new UserGrpc.UserGrpcClient(channel);
+        var adminClient = new AdminGrpc.AdminGrpcClient(channel);
         var promoClient = new PromoCodeGrpc.PromoCodeGrpcClient(channel);
         var moderationClient = new ModerationGrpc.ModerationGrpcClient(channel);
         var supportClient = new SupportGrpc.SupportGrpcClient(channel);
@@ -30,7 +33,9 @@ public sealed class NotificationTests(IntegrationTestWebAppFactory factory)
 
         var (user, userToken) = await RegisterAndLoginTestUserAsync(userClient, "notif_owner");
         var (otherUser, otherToken) = await RegisterAndLoginTestUserAsync(userClient, "notif_other");
-        var adminId = await GetOrCreateTestAdminIdAsync();
+        var (_, commercialToken) = await SeedAndLoginMfaAdminAsync(adminClient, AdminRole.CommercialAgent);
+        var (_, moderatorToken) = await SeedAndLoginMfaAdminAsync(adminClient, AdminRole.Moderator);
+        var (_, supportToken) = await SeedAndLoginMfaAdminAsync(adminClient, AdminRole.SupportAgent);
 
         var unauthEx = await Assert.ThrowsAsync<RpcException>(async () =>
             await notifClient.GetUnreadNotificationsCountAsync(new GetUnreadNotificationsCountGrpcRequest()));
@@ -45,41 +50,37 @@ public sealed class NotificationTests(IntegrationTestWebAppFactory factory)
             MaxUses = 1,
             ExpiresAtUtc = DateTime.UtcNow.AddDays(5).ToString("O"),
             TargetUserId = user.ToString("D")
-        });
+        }, headers: AuthHeaders(commercialToken));
 
         // Event 2: AbuseReport resolved by Admin
         var reportRes = await moderationClient.SubmitAbuseReportAsync(new SubmitAbuseReportGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-            ReporterId = user.ToString("D"),
             TargetId = otherUser.ToString("D"),
             TargetType = (int)ReportTargetType.UserProfile,
             Reason = (int)ReportReasonCategory.Spam
-        });
+        }, headers: AuthHeaders(userToken));
         await moderationClient.ResolveAbuseReportAsync(new ResolveAbuseReportGrpcRequest
         {
             ReportId = reportRes.ReportId,
-            AdminId = adminId.ToString("D"),
             PenalizeTarget = false,
             AdminNote = "Reviewed and dismissed after audit."
-        });
+        }, headers: AuthHeaders(moderatorToken));
 
         // Event 3: Support Ticket answered by Admin
         var ticketRes = await supportClient.CreateTicketAsync(new CreateTicketGrpcRequest
         {
             IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-            UserId = user.ToString("D"),
             Subject = "Notification verification ticket",
             Category = (int)TicketCategory.Other,
             Priority = (int)TicketPriority.Low,
             InitialMessageText = "Checking end-to-end notification pipeline."
-        });
+        }, headers: AuthHeaders(userToken));
         await supportClient.ReplyToTicketByAdminAsync(new ReplyToTicketByAdminGrpcRequest
         {
             TicketId = ticketRes.TicketId,
-            AdminId = adminId.ToString("D"),
             MessageText = "All systems operational."
-        });
+        }, headers: AuthHeaders(supportToken));
 
         // Wait until all 4 notifications arrive via MassTransit Outbox/Consumers
         var allArrived = await WaitUntilAsync(async () =>

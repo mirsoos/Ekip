@@ -26,7 +26,7 @@ public sealed class GamificationTests(IntegrationTestWebAppFactory factory)
         var userClient = new UserGrpc.UserGrpcClient(channel);
         var gamificationClient = new GamificationGrpc.GamificationGrpcClient(channel);
 
-        var userId = await RegisterTestUserAsync(userClient, "gam_keyset");
+        var (userId, userToken) = await RegisterAndLoginTestUserAsync(userClient, "gam_keyset");
 
         using (var scope = Factory.Services.CreateScope())
         {
@@ -76,9 +76,8 @@ public sealed class GamificationTests(IntegrationTestWebAppFactory factory)
         // صفحه اول (سایز ۶)
         var page1 = await gamificationClient.GetReputationHistoryAsync(new GetReputationHistoryGrpcRequest
         {
-            UserId = userId.ToString("D"),
             PageSize = 6
-        });
+        }, headers: AuthHeaders(userToken));
 
         Assert.True(page1.HasMore);
         Assert.Equal(6, page1.Items.Count);
@@ -91,10 +90,9 @@ public sealed class GamificationTests(IntegrationTestWebAppFactory factory)
         // صفحه دوم (سایز ۶)
         var page2 = await gamificationClient.GetReputationHistoryAsync(new GetReputationHistoryGrpcRequest
         {
-            UserId = userId.ToString("D"),
             Cursor = page1.NextCursor,
             PageSize = 6
-        });
+        }, headers: AuthHeaders(userToken));
 
         Assert.True(page2.HasMore);
         Assert.Equal(6, page2.Items.Count);
@@ -107,10 +105,9 @@ public sealed class GamificationTests(IntegrationTestWebAppFactory factory)
         // صفحه سوم (۳ آیتم باقیمانده، پایان لیست)
         var page3 = await gamificationClient.GetReputationHistoryAsync(new GetReputationHistoryGrpcRequest
         {
-            UserId = userId.ToString("D"),
             Cursor = page2.NextCursor,
             PageSize = 6
-        });
+        }, headers: AuthHeaders(userToken));
 
         Assert.False(page3.HasMore);
         Assert.Equal(3, page3.Items.Count);

@@ -1,7 +1,9 @@
-﻿using Ekip.Api.Grpc.Discount;
+﻿using Ekip.Api.Grpc.Admin;
+using Ekip.Api.Grpc.Discount;
 using Ekip.Api.Grpc.Notification;
 using Ekip.Api.Grpc.User;
 using Ekip.Domain.Entities.Discount;
+using Ekip.Domain.Enums.Admin;
 using Ekip.Domain.Enums.Notification;
 using Ekip.Domain.Errors.Discount;
 using Ekip.IntegrationTests.Infrastructure;
@@ -23,7 +25,10 @@ public sealed class PromoCodeTests(IntegrationTestWebAppFactory factory)
     {
         using var channel = CreateGrpcChannel();
         var userClient = new UserGrpc.UserGrpcClient(channel);
+        var adminClient = new AdminGrpc.AdminGrpcClient(channel);
         var promoClient = new PromoCodeGrpc.PromoCodeGrpcClient(channel);
+
+        var (_, commercialToken) = await SeedAndLoginMfaAdminAsync(adminClient, AdminRole.CommercialAgent);
 
         const int maxUses = 3;
         const int totalContenders = 20;
@@ -36,26 +41,25 @@ public sealed class PromoCodeTests(IntegrationTestWebAppFactory factory)
             MaxUses = maxUses,
             ExpiresAtUtc = DateTime.UtcNow.AddDays(5).ToString("O"),
             MaxDiscountAmount = 100_000
-        });
+        }, headers: AuthHeaders(commercialToken));
         var promoId = Guid.Parse(createRes.PromoCodeId);
 
-        var contenderIds = new List<Guid>(totalContenders);
+        var contenders = new List<(Guid UserId, string Token)>(totalContenders);
         for (var i = 0; i < totalContenders; i++)
         {
-            contenderIds.Add(await RegisterTestUserAsync(userClient, $"promo_race_{i}"));
+            contenders.Add(await RegisterAndLoginTestUserAsync(userClient, $"promo_race_{i}"));
         }
 
         // Fire 20 concurrent ConsumePromoCode requests competing for only 3 remaining slots
-        var tasks = contenderIds.Select(async userId =>
+        var tasks = contenders.Select(async c =>
         {
             try
             {
                 var res = await promoClient.ConsumePromoCodeAsync(new ConsumePromoCodeGrpcRequest
                 {
-                    UserId = userId.ToString("D"),
                     Code = code,
                     OriginalPrice = 500_000
-                });
+                }, headers: AuthHeaders(c.Token));
 
                 // 30% of 500,000 = 150,000 => capped at MaxDiscountAmount (100,000)
                 Assert.Equal(100_000, res.DiscountAmount);
@@ -92,11 +96,13 @@ public sealed class PromoCodeTests(IntegrationTestWebAppFactory factory)
     {
         using var channel = CreateGrpcChannel();
         var userClient = new UserGrpc.UserGrpcClient(channel);
+        var adminClient = new AdminGrpc.AdminGrpcClient(channel);
         var promoClient = new PromoCodeGrpc.PromoCodeGrpcClient(channel);
         var notifClient = new NotificationGrpc.NotificationGrpcClient(channel);
 
+        var (_, commercialToken) = await SeedAndLoginMfaAdminAsync(adminClient, AdminRole.CommercialAgent);
         var (vipUser, vipToken) = await RegisterAndLoginTestUserAsync(userClient, "promo_vip");
-        var intruder = await RegisterTestUserAsync(userClient, "promo_intruder");
+        var (_, intruderToken) = await RegisterAndLoginTestUserAsync(userClient, "promo_intruder");
         var code = $"VIP_{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
 
         var createRes = await promoClient.CreatePromoCodeAsync(new CreatePromoCodeGrpcRequest
@@ -107,10 +113,9 @@ public sealed class PromoCodeTests(IntegrationTestWebAppFactory factory)
             ExpiresAtUtc = DateTime.UtcNow.AddDays(3).ToString("O"),
             MaxDiscountAmount = 100_000,
             TargetUserId = vipUser.ToString("D")
-        });
+        }, headers: AuthHeaders(commercialToken));
         var promoId = Guid.Parse(createRes.PromoCodeId);
 
-        // 1. Event-driven PromoCodeCreatedNotificationConsumer delivers gift notification to vipUser
         // 1. Event-driven PromoCodeCreatedNotificationConsumer delivers gift notification to vipUser
         var giftNotifDelivered = await WaitUntilAsync(async () =>
         {
@@ -132,25 +137,23 @@ public sealed class PromoCodeTests(IntegrationTestWebAppFactory factory)
                 DiscountPercent = 10,
                 MaxUses = 5,
                 ExpiresAtUtc = DateTime.UtcNow.AddDays(1).ToString("O")
-            }).ResponseAsync);
+            }, headers: AuthHeaders(commercialToken)).ResponseAsync);
         AssertRpcError(dupEx, StatusCode.FailedPrecondition, DiscountErrors.DuplicatePromoCode.Code);
 
         // 3. ValidatePromoCode (Dapper Read path): below cap (200k -> 50k) and above cap (600k -> 100k)
         var previewBelowCap = await promoClient.ValidatePromoCodeAsync(new ValidatePromoCodeGrpcRequest
         {
-            UserId = vipUser.ToString("D"),
             Code = code.ToLowerInvariant(),
             OriginalPrice = 200_000
-        });
+        }, headers: AuthHeaders(vipToken));
         Assert.Equal(50_000, previewBelowCap.DiscountAmount);
         Assert.Equal(150_000, previewBelowCap.FinalPayablePrice);
 
         var previewAboveCap = await promoClient.ValidatePromoCodeAsync(new ValidatePromoCodeGrpcRequest
         {
-            UserId = vipUser.ToString("D"),
             Code = code,
             OriginalPrice = 600_000
-        });
+        }, headers: AuthHeaders(vipToken));
         Assert.Equal(100_000, previewAboveCap.DiscountAmount);
         Assert.Equal(500_000, previewAboveCap.FinalPayablePrice);
 
@@ -158,19 +161,17 @@ public sealed class PromoCodeTests(IntegrationTestWebAppFactory factory)
         var intruderValidateEx = await Assert.ThrowsAsync<RpcException>(() =>
             promoClient.ValidatePromoCodeAsync(new ValidatePromoCodeGrpcRequest
             {
-                UserId = intruder.ToString("D"),
                 Code = code,
                 OriginalPrice = 200_000
-            }).ResponseAsync);
+            }, headers: AuthHeaders(intruderToken)).ResponseAsync);
         AssertRpcError(intruderValidateEx, StatusCode.PermissionDenied, DiscountErrors.NotEligibleForPromoCode.Code);
 
         var intruderConsumeEx = await Assert.ThrowsAsync<RpcException>(() =>
             promoClient.ConsumePromoCodeAsync(new ConsumePromoCodeGrpcRequest
             {
-                UserId = intruder.ToString("D"),
                 Code = code,
                 OriginalPrice = 200_000
-            }).ResponseAsync);
+            }, headers: AuthHeaders(intruderToken)).ResponseAsync);
         AssertRpcError(intruderConsumeEx, StatusCode.PermissionDenied, DiscountErrors.NotEligibleForPromoCode.Code);
 
         // 5. Deactivating promo code immediately blocks consumption
@@ -185,20 +186,18 @@ public sealed class PromoCodeTests(IntegrationTestWebAppFactory factory)
         var inactiveEx = await Assert.ThrowsAsync<RpcException>(() =>
             promoClient.ConsumePromoCodeAsync(new ConsumePromoCodeGrpcRequest
             {
-                UserId = vipUser.ToString("D"),
                 Code = code,
                 OriginalPrice = 200_000
-            }).ResponseAsync);
+            }, headers: AuthHeaders(vipToken)).ResponseAsync);
         AssertRpcError(inactiveEx, StatusCode.FailedPrecondition, DiscountErrors.PromoCodeInactive.Code);
 
         // 6. Validation guards: NaN/Infinity price, past expiry, unknown code
         var nanEx = await Assert.ThrowsAsync<RpcException>(() =>
             promoClient.ValidatePromoCodeAsync(new ValidatePromoCodeGrpcRequest
             {
-                UserId = vipUser.ToString("D"),
                 Code = code,
                 OriginalPrice = double.NaN
-            }).ResponseAsync);
+            }, headers: AuthHeaders(vipToken)).ResponseAsync);
         AssertRpcError(nanEx, StatusCode.InvalidArgument, DiscountErrors.InvalidOriginalPrice.Code);
 
         var pastExpiryEx = await Assert.ThrowsAsync<RpcException>(() =>
@@ -208,16 +207,15 @@ public sealed class PromoCodeTests(IntegrationTestWebAppFactory factory)
                 DiscountPercent = 15,
                 MaxUses = 1,
                 ExpiresAtUtc = DateTime.UtcNow.AddMinutes(-5).ToString("O")
-            }).ResponseAsync);
+            }, headers: AuthHeaders(commercialToken)).ResponseAsync);
         AssertRpcError(pastExpiryEx, StatusCode.InvalidArgument, DiscountErrors.ExpiryMustBeInFuture.Code);
 
         var notFoundEx = await Assert.ThrowsAsync<RpcException>(() =>
             promoClient.ValidatePromoCodeAsync(new ValidatePromoCodeGrpcRequest
             {
-                UserId = vipUser.ToString("D"),
                 Code = "NON_EXISTENT_CODE_999",
                 OriginalPrice = 100_000
-            }).ResponseAsync);
+            }, headers: AuthHeaders(vipToken)).ResponseAsync);
         AssertRpcError(notFoundEx, StatusCode.NotFound, DiscountErrors.PromoCodeNotFound.Code);
     }
 }

@@ -11,9 +11,8 @@ service GamificationGrpc {
 }
 
 message GetReputationHistoryGrpcRequest {
-  string user_id = 1;
-  optional string cursor = 2;
-  int32 page_size = 3;
+  optional string cursor = 1;
+  int32 page_size = 2;
 }
 
 message ReputationLedgerItemGrpcDto {

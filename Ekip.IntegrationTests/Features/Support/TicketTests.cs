@@ -1,7 +1,9 @@
-﻿using Ekip.Api.Grpc.Notification;
+﻿using Ekip.Api.Grpc.Admin;
+using Ekip.Api.Grpc.Notification;
 using Ekip.Api.Grpc.Support;
 using Ekip.Api.Grpc.User;
 using Ekip.Domain.Entities.Support;
+using Ekip.Domain.Enums.Admin;
 using Ekip.Domain.Enums.Notification;
 using Ekip.Domain.Enums.Support;
 using Ekip.Domain.Errors.Ekip;
@@ -24,12 +26,13 @@ public sealed class TicketTests(IntegrationTestWebAppFactory factory)
     {
         using var channel = CreateGrpcChannel();
         var userClient = new UserGrpc.UserGrpcClient(channel);
+        var adminClient = new AdminGrpc.AdminGrpcClient(channel);
         var supportClient = new SupportGrpc.SupportGrpcClient(channel);
         var notifClient = new NotificationGrpc.NotificationGrpcClient(channel);
 
-        var (owner, ownerToken) = await RegisterAndLoginTestUserAsync(userClient, "sup_owner");
-        var stranger = await RegisterTestUserAsync(userClient, "sup_stranger");
-        var adminId = await GetOrCreateTestAdminIdAsync();
+        var (_, ownerToken) = await RegisterAndLoginTestUserAsync(userClient, "sup_owner");
+        var (_, strangerToken) = await RegisterAndLoginTestUserAsync(userClient, "sup_stranger");
+        var (adminId, supportToken) = await SeedAndLoginMfaAdminAsync(adminClient, AdminRole.SupportAgent);
 
         var idempotencyKey = Guid.CreateVersion7();
         var initialAttachment = Guid.CreateVersion7();
@@ -37,7 +40,6 @@ public sealed class TicketTests(IntegrationTestWebAppFactory factory)
         var createReq = new CreateTicketGrpcRequest
         {
             IdempotencyKey = idempotencyKey.ToString("D"),
-            UserId = owner.ToString("D"),
             Subject = "Wallet top-up delayed",
             Category = (int)TicketCategory.Billing,
             Priority = (int)TicketPriority.High,
@@ -46,37 +48,30 @@ public sealed class TicketTests(IntegrationTestWebAppFactory factory)
         createReq.AttachmentAssetIds.Add(initialAttachment.ToString("D"));
 
         // 1. CreateTicket Idempotency
-        var res1 = await supportClient.CreateTicketAsync(createReq);
-        var res2 = await supportClient.CreateTicketAsync(createReq);
+        var res1 = await supportClient.CreateTicketAsync(createReq, headers: AuthHeaders(ownerToken));
+        var res2 = await supportClient.CreateTicketAsync(createReq, headers: AuthHeaders(ownerToken));
         Assert.Equal(res1.TicketId, res2.TicketId);
         var ticketId = res1.TicketId;
 
         // 2. IDOR Protection: Stranger cannot view, reply, or close owner's ticket
         var strangerViewEx = await Assert.ThrowsAsync<RpcException>(() =>
-            supportClient.GetTicketDetailsAsync(new GetTicketDetailsGrpcRequest
-            {
-                TicketId = ticketId,
-                ViewerId = stranger.ToString("D"),
-                IsAdminViewer = false
-            }).ResponseAsync);
+            supportClient.GetTicketDetailsAsync(
+                new GetTicketDetailsGrpcRequest { TicketId = ticketId },
+                headers: AuthHeaders(strangerToken)).ResponseAsync);
         AssertRpcError(strangerViewEx, StatusCode.PermissionDenied, SupportErrors.UnauthorizedTicketAccess.Code);
 
         var strangerReplyEx = await Assert.ThrowsAsync<RpcException>(() =>
             supportClient.ReplyToTicketByUserAsync(new ReplyToTicketByUserGrpcRequest
             {
                 TicketId = ticketId,
-                UserId = stranger.ToString("D"),
                 MessageText = "Hijacked reply attempt"
-            }).ResponseAsync);
+            }, headers: AuthHeaders(strangerToken)).ResponseAsync);
         AssertRpcError(strangerReplyEx, StatusCode.PermissionDenied, SupportErrors.UnauthorizedTicketAccess.Code);
 
         var strangerCloseEx = await Assert.ThrowsAsync<RpcException>(() =>
-            supportClient.CloseTicketAsync(new CloseTicketGrpcRequest
-            {
-                TicketId = ticketId,
-                ActorId = stranger.ToString("D"),
-                IsAdmin = false
-            }).ResponseAsync);
+            supportClient.CloseTicketAsync(
+                new CloseTicketGrpcRequest { TicketId = ticketId },
+                headers: AuthHeaders(strangerToken)).ResponseAsync);
         AssertRpcError(strangerCloseEx, StatusCode.PermissionDenied, SupportErrors.UnauthorizedTicketAccess.Code);
 
         // 3. Admin replies -> transitions to AnsweredByAdmin, sets AssignedAdminId, emits notification
@@ -84,12 +79,13 @@ public sealed class TicketTests(IntegrationTestWebAppFactory factory)
         var adminReplyReq = new ReplyToTicketByAdminGrpcRequest
         {
             TicketId = ticketId,
-            AdminId = adminId.ToString("D"),
             MessageText = "We verified the bank settlement and credited your wallet."
         };
         adminReplyReq.AttachmentAssetIds.Add(adminReplyAttachment.ToString("D"));
 
-        var adminMsgRes = await supportClient.ReplyToTicketByAdminAsync(adminReplyReq);
+        var adminMsgRes = await supportClient.ReplyToTicketByAdminAsync(
+            adminReplyReq,
+            headers: AuthHeaders(supportToken));
 
         // Wait for TicketAnsweredNotificationConsumer
         var notifArrived = await WaitUntilAsync(async () =>
@@ -109,18 +105,14 @@ public sealed class TicketTests(IntegrationTestWebAppFactory factory)
         var ownerReplyRes = await supportClient.ReplyToTicketByUserAsync(new ReplyToTicketByUserGrpcRequest
         {
             TicketId = ticketId,
-            UserId = owner.ToString("D"),
             MessageText = "Confirmed, I see the balance now. Thank you!"
-        });
+        }, headers: AuthHeaders(ownerToken));
         Assert.NotEqual(Guid.Empty, Guid.Parse(ownerReplyRes.MessageId));
 
-        // 5. Admin inspects GetTicketDetails via Dapper (verifies ordered messages + uuid[] attachments)
-        var details = await supportClient.GetTicketDetailsAsync(new GetTicketDetailsGrpcRequest
-        {
-            TicketId = ticketId,
-            ViewerId = adminId.ToString("D"),
-            IsAdminViewer = true
-        });
+        // 5. Admin inspects GetTicketDetailsByAdmin via Dapper (verifies ordered messages + uuid[] attachments)
+        var details = await supportClient.GetTicketDetailsByAdminAsync(
+            new GetTicketDetailsGrpcRequest { TicketId = ticketId },
+            headers: AuthHeaders(supportToken));
         Assert.Equal((int)TicketStatus.InProgress, details.Status);
         Assert.Equal(adminId.ToString("D"), details.AssignedAdminId);
         Assert.Equal(3, details.Messages.Count);
@@ -131,19 +123,13 @@ public sealed class TicketTests(IntegrationTestWebAppFactory factory)
         Assert.False(details.Messages[2].IsFromAdmin);
 
         // 6. Owner closes ticket -> Closed + ClosedAtUtc set; further replies/closes rejected
-        await supportClient.CloseTicketAsync(new CloseTicketGrpcRequest
-        {
-            TicketId = ticketId,
-            ActorId = owner.ToString("D"),
-            IsAdmin = false
-        });
+        await supportClient.CloseTicketAsync(
+            new CloseTicketGrpcRequest { TicketId = ticketId },
+            headers: AuthHeaders(ownerToken));
 
-        var closedDetails = await supportClient.GetTicketDetailsAsync(new GetTicketDetailsGrpcRequest
-        {
-            TicketId = ticketId,
-            ViewerId = owner.ToString("D"),
-            IsAdminViewer = false
-        });
+        var closedDetails = await supportClient.GetTicketDetailsAsync(
+            new GetTicketDetailsGrpcRequest { TicketId = ticketId },
+            headers: AuthHeaders(ownerToken));
         Assert.Equal((int)TicketStatus.Closed, closedDetails.Status);
         Assert.NotNull(closedDetails.ClosedAtUtc);
 
@@ -151,18 +137,16 @@ public sealed class TicketTests(IntegrationTestWebAppFactory factory)
             supportClient.ReplyToTicketByUserAsync(new ReplyToTicketByUserGrpcRequest
             {
                 TicketId = ticketId,
-                UserId = owner.ToString("D"),
                 MessageText = "Trying after close"
-            }).ResponseAsync);
+            }, headers: AuthHeaders(ownerToken)).ResponseAsync);
         AssertRpcError(replyAfterCloseEx, StatusCode.FailedPrecondition, SupportErrors.TicketAlreadyClosed.Code);
 
         var adminReplyAfterCloseEx = await Assert.ThrowsAsync<RpcException>(() =>
             supportClient.ReplyToTicketByAdminAsync(new ReplyToTicketByAdminGrpcRequest
             {
                 TicketId = ticketId,
-                AdminId = adminId.ToString("D"),
                 MessageText = "Admin trying after close"
-            }).ResponseAsync);
+            }, headers: AuthHeaders(supportToken)).ResponseAsync);
         AssertRpcError(adminReplyAfterCloseEx, StatusCode.FailedPrecondition, SupportErrors.TicketAlreadyClosed.Code);
     }
 
@@ -171,10 +155,11 @@ public sealed class TicketTests(IntegrationTestWebAppFactory factory)
     {
         using var channel = CreateGrpcChannel();
         var userClient = new UserGrpc.UserGrpcClient(channel);
+        var adminClient = new AdminGrpc.AdminGrpcClient(channel);
         var supportClient = new SupportGrpc.SupportGrpcClient(channel);
 
-        var user = await RegisterTestUserAsync(userClient, "sup_load");
-        var adminId = await GetOrCreateTestAdminIdAsync();
+        var (_, userToken) = await RegisterAndLoginTestUserAsync(userClient, "sup_load");
+        var (_, supportToken) = await SeedAndLoginMfaAdminAsync(adminClient, AdminRole.SupportAgent);
 
         // Create 3 tickets sequentially (UUIDv7 ascending)
         var createdIds = new List<string>(3);
@@ -183,12 +168,11 @@ public sealed class TicketTests(IntegrationTestWebAppFactory factory)
             var res = await supportClient.CreateTicketAsync(new CreateTicketGrpcRequest
             {
                 IdempotencyKey = Guid.CreateVersion7().ToString("D"),
-                UserId = user.ToString("D"),
                 Subject = $"Support Ticket #{i}",
                 Category = (int)TicketCategory.Technical,
                 Priority = (int)TicketPriority.Medium,
                 InitialMessageText = $"Issue description #{i}"
-            });
+            }, headers: AuthHeaders(userToken));
             createdIds.Add(res.TicketId);
             await Task.Delay(5);
         }
@@ -204,18 +188,16 @@ public sealed class TicketTests(IntegrationTestWebAppFactory factory)
                     await supportClient.ReplyToTicketByUserAsync(new ReplyToTicketByUserGrpcRequest
                     {
                         TicketId = targetTicketId,
-                        UserId = user.ToString("D"),
                         MessageText = $"Concurrent user reply #{i}"
-                    });
+                    }, headers: AuthHeaders(userToken));
                 }
                 else
                 {
                     await supportClient.ReplyToTicketByAdminAsync(new ReplyToTicketByAdminGrpcRequest
                     {
                         TicketId = targetTicketId,
-                        AdminId = adminId.ToString("D"),
                         MessageText = $"Concurrent admin reply #{i}"
-                    });
+                    }, headers: AuthHeaders(supportToken));
                 }
 
                 return true;
@@ -240,44 +222,36 @@ public sealed class TicketTests(IntegrationTestWebAppFactory factory)
         }
 
         // 2. Keyset Pagination on GetUserTickets (PageSize = 2 => Page 1: [3, 2], Page 2: [1])
-        var page1 = await supportClient.GetUserTicketsAsync(new GetUserTicketsGrpcRequest
-        {
-            UserId = user.ToString("D"),
-            PageSize = 2
-        });
+        var page1 = await supportClient.GetUserTicketsAsync(
+            new GetUserTicketsGrpcRequest { PageSize = 2 },
+            headers: AuthHeaders(userToken));
         Assert.True(page1.HasMore);
         Assert.Equal(2, page1.Items.Count);
         Assert.Equal(createdIds[2], page1.Items[0].Id);
         Assert.Equal(createdIds[1], page1.Items[1].Id);
 
-        var page2 = await supportClient.GetUserTicketsAsync(new GetUserTicketsGrpcRequest
-        {
-            UserId = user.ToString("D"),
-            Cursor = page1.NextCursor,
-            PageSize = 2
-        });
+        var page2 = await supportClient.GetUserTicketsAsync(
+            new GetUserTicketsGrpcRequest { Cursor = page1.NextCursor, PageSize = 2 },
+            headers: AuthHeaders(userToken));
         Assert.False(page2.HasMore);
         Assert.Equal(createdIds[0], Assert.Single(page2.Items).Id);
 
         // 3. Validation guards: tampered cursor & invalid attachment GUID in gRPC array
         var badCursorEx = await Assert.ThrowsAsync<RpcException>(() =>
-            supportClient.GetUserTicketsAsync(new GetUserTicketsGrpcRequest
-            {
-                UserId = user.ToString("D"),
-                Cursor = "invalid-base64-cursor"
-            }).ResponseAsync);
+            supportClient.GetUserTicketsAsync(
+                new GetUserTicketsGrpcRequest { Cursor = "invalid-base64-cursor" },
+                headers: AuthHeaders(userToken)).ResponseAsync);
         AssertRpcError(badCursorEx, StatusCode.InvalidArgument, EkipErrors.InvalidCursor.Code);
 
         var badAttachmentReq = new ReplyToTicketByUserGrpcRequest
         {
             TicketId = targetTicketId,
-            UserId = user.ToString("D"),
             MessageText = "Attaching invalid id"
         };
         badAttachmentReq.AttachmentAssetIds.Add("corrupt-guid");
 
         var badAttEx = await Assert.ThrowsAsync<RpcException>(() =>
-            supportClient.ReplyToTicketByUserAsync(badAttachmentReq).ResponseAsync);
+            supportClient.ReplyToTicketByUserAsync(badAttachmentReq, headers: AuthHeaders(userToken)).ResponseAsync);
         AssertRpcError(badAttEx, StatusCode.InvalidArgument, SupportErrors.InvalidAttachmentAssetId.Code);
     }
 }

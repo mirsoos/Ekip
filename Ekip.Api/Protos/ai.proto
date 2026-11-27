@@ -17,9 +17,8 @@ service AiGrpc {
 }
 
 message StartAiConversationGrpcRequest {
-  string user_id = 1;
-  int32 context_mode = 2;
-  optional string title = 3;
+  int32 context_mode = 1;
+  optional string title = 2;
 }
 
 message StartAiConversationGrpcResponse {
@@ -27,14 +26,12 @@ message StartAiConversationGrpcResponse {
 }
 
 message RenameAiConversationGrpcRequest {
-  string user_id = 1;
-  string conversation_id = 2;
-  string title = 3;
+  string conversation_id = 1;
+  string title = 2;
 }
 
 message DeleteAiConversationGrpcRequest {
-  string user_id = 1;
-  string conversation_id = 2;
+  string conversation_id = 1;
 }
 
 message AiActionGrpcResponse {
@@ -42,10 +39,9 @@ message AiActionGrpcResponse {
 }
 
 message SendAiMessageGrpcRequest {
-  string user_id = 1;
-  string conversation_id = 2;
-  string idempotency_key = 3;
-  string content = 4;
+  string conversation_id = 1;
+  string idempotency_key = 2;
+  string content = 3;
 }
 
 message SendAiMessageGrpcResponse {
@@ -60,9 +56,8 @@ message SendAiMessageGrpcResponse {
 }
 
 message GetUserAiConversationsGrpcRequest {
-  string user_id = 1;
-  optional string cursor = 2;
-  optional int32 page_size = 3;
+  optional string cursor = 1;
+  optional int32 page_size = 2;
 }
 
 message AiConversationSummaryGrpcDto {
@@ -81,10 +76,9 @@ message GetUserAiConversationsGrpcResponse {
 }
 
 message GetAiConversationMessagesGrpcRequest {
-  string user_id = 1;
-  string conversation_id = 2;
-  optional string cursor = 3;
-  optional int32 page_size = 4;
+  string conversation_id = 1;
+  optional string cursor = 2;
+  optional int32 page_size = 3;
 }
 
 message AiMessageGrpcDto {
@@ -104,7 +98,6 @@ message GetAiConversationMessagesGrpcResponse {
 }
 
 message GetAiQuotaStatusGrpcRequest {
-  string user_id = 1;
 }
 
 message GetAiQuotaStatusGrpcResponse {

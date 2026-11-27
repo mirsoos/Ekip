@@ -25,12 +25,6 @@ message CreatePromoCodeGrpcResponse {
   string promo_code_id = 1;
 }
 
-message ConsumePromoCodeGrpcRequest {
-  string user_id = 1;
-  string code = 2;
-  double original_price = 3;
-}
-
 message ConsumePromoCodeGrpcResponse {
   string promo_code_id = 1;
   string code = 2;
@@ -39,11 +33,14 @@ message ConsumePromoCodeGrpcResponse {
   double discount_amount = 5;
   double final_payable_price = 6;
 }
+message ConsumePromoCodeGrpcRequest {
+  string code = 1;
+  double original_price = 2;
+}
 
 message ValidatePromoCodeGrpcRequest {
-  string user_id = 1;
-  string code = 2;
-  double original_price = 3;
+  string code = 1;
+  double original_price = 2;
 }
 
 message ValidatePromoCodeGrpcResponse {

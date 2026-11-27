@@ -11,18 +11,20 @@ using Ekip.Domain.Enums.Support;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Ekip.Api.gRPC.Services;
 
 public sealed class SupportGrpcService(ISender sender) : SupportGrpc.SupportGrpcBase
 {
+    [Authorize]
     public override async Task<CreateTicketGrpcResponse> CreateTicket(
         CreateTicketGrpcRequest request,
         ServerCallContext context)
     {
         var command = new CreateTicketCommand(
             IdempotencyKey: ParseGuid(request.IdempotencyKey),
-            UserId: ParseGuid(request.UserId),
+            UserId: context.GetAuthenticatedUserId(),
             Subject: request.Subject,
             Category: (TicketCategory)request.Category,
             Priority: (TicketPriority)request.Priority,
@@ -38,13 +40,14 @@ public sealed class SupportGrpcService(ISender sender) : SupportGrpc.SupportGrpc
         };
     }
 
+    [Authorize]
     public override async Task<ReplyToTicketGrpcResponse> ReplyToTicketByUser(
         ReplyToTicketByUserGrpcRequest request,
         ServerCallContext context)
     {
         var command = new ReplyToTicketByUserCommand(
             TicketId: ParseGuid(request.TicketId),
-            UserId: ParseGuid(request.UserId),
+            UserId: context.GetAuthenticatedUserId(),
             MessageText: request.MessageText,
             AttachmentAssetIds: ParseGuidList(request.AttachmentAssetIds));
 
@@ -57,13 +60,14 @@ public sealed class SupportGrpcService(ISender sender) : SupportGrpc.SupportGrpc
         };
     }
 
+    [Authorize(Policy = AdminAuthConstants.SupportOrAbovePolicy)]
     public override async Task<ReplyToTicketGrpcResponse> ReplyToTicketByAdmin(
         ReplyToTicketByAdminGrpcRequest request,
         ServerCallContext context)
     {
         var command = new ReplyToTicketByAdminCommand(
             TicketId: ParseGuid(request.TicketId),
-            AdminId: ParseGuid(request.AdminId),
+            AdminId: context.GetAuthenticatedUserId(),
             MessageText: request.MessageText,
             AttachmentAssetIds: ParseGuidList(request.AttachmentAssetIds));
 
@@ -76,14 +80,31 @@ public sealed class SupportGrpcService(ISender sender) : SupportGrpc.SupportGrpc
         };
     }
 
+    [Authorize]
     public override async Task<SupportActionGrpcResponse> CloseTicket(
+            CloseTicketGrpcRequest request,
+            ServerCallContext context)
+    {
+        var command = new CloseTicketCommand(
+            TicketId: ParseGuid(request.TicketId),
+            ActorId: context.GetAuthenticatedUserId(),
+            IsAdmin: false);
+
+        var result = await sender.Send(command, context.CancellationToken);
+        result.EnsureSuccess();
+
+        return new SupportActionGrpcResponse { Success = true };
+    }
+
+    [Authorize(Policy = AdminAuthConstants.SupportOrAbovePolicy)]
+    public override async Task<SupportActionGrpcResponse> CloseTicketByAdmin(
         CloseTicketGrpcRequest request,
         ServerCallContext context)
     {
         var command = new CloseTicketCommand(
             TicketId: ParseGuid(request.TicketId),
-            ActorId: ParseGuid(request.ActorId),
-            IsAdmin: request.IsAdmin);
+            ActorId: context.GetAuthenticatedUserId(),
+            IsAdmin: true);
 
         var result = await sender.Send(command, context.CancellationToken);
         result.EnsureSuccess();
@@ -96,7 +117,7 @@ public sealed class SupportGrpcService(ISender sender) : SupportGrpc.SupportGrpc
         ServerCallContext context)
     {
         var query = new GetUserTicketsQuery(
-            UserId: ParseGuid(request.UserId),
+            UserId: context.GetAuthenticatedUserId(),
             Cursor: request.HasCursor ? request.Cursor : null,
             PageSize: request.HasPageSize ? request.PageSize : 20);
 
@@ -113,14 +134,31 @@ public sealed class SupportGrpcService(ISender sender) : SupportGrpc.SupportGrpc
         return response;
     }
 
+    [Authorize]
     public override async Task<GetTicketDetailsGrpcResponse> GetTicketDetails(
+         GetTicketDetailsGrpcRequest request,
+         ServerCallContext context)
+    {
+        var query = new GetTicketDetailsQuery(
+            TicketId: ParseGuid(request.TicketId),
+            ViewerId: context.GetAuthenticatedUserId(),
+            IsAdminViewer: false);
+
+        var result = await sender.Send(query, context.CancellationToken);
+        var details = result.GetValueOrThrowRpc();
+
+        return MapToDetailsResponse(details);
+    }
+
+    [Authorize(Policy = AdminAuthConstants.SupportOrAbovePolicy)]
+    public override async Task<GetTicketDetailsGrpcResponse> GetTicketDetailsByAdmin(
         GetTicketDetailsGrpcRequest request,
         ServerCallContext context)
     {
         var query = new GetTicketDetailsQuery(
             TicketId: ParseGuid(request.TicketId),
-            ViewerId: ParseGuid(request.ViewerId),
-            IsAdminViewer: request.IsAdminViewer);
+            ViewerId: context.GetAuthenticatedUserId(),
+            IsAdminViewer: true);
 
         var result = await sender.Send(query, context.CancellationToken);
         var details = result.GetValueOrThrowRpc();

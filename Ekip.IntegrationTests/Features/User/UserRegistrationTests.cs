@@ -91,9 +91,8 @@ public sealed class UserRegistrationTests(IntegrationTestWebAppFactory factory)
         {
             var history = await gamificationClient.GetReputationHistoryAsync(new GetReputationHistoryGrpcRequest
             {
-                UserId = inviterId.ToString("D"),
                 PageSize = 10
-            });
+            }, headers: AuthHeaders(inviterLogin.AccessToken));
 
             return history.Items.Count == 1;
         }, TimeSpan.FromSeconds(15));
@@ -161,9 +160,8 @@ public sealed class UserRegistrationTests(IntegrationTestWebAppFactory factory)
         // 6. Verify Dapper Keyset Pagination via gRPC GetReputationHistory
         var historyResponse = await gamificationClient.GetReputationHistoryAsync(new GetReputationHistoryGrpcRequest
         {
-            UserId = inviterId.ToString("D"),
             PageSize = 10
-        });
+        }, headers: AuthHeaders(inviterLogin.AccessToken));
 
         Assert.Single(historyResponse.Items);
         var ledgerItem = historyResponse.Items[0];
@@ -218,9 +216,8 @@ public sealed class UserRegistrationTests(IntegrationTestWebAppFactory factory)
         {
             var history = await gamificationClient.GetReputationHistoryAsync(new GetReputationHistoryGrpcRequest
             {
-                UserId = influencerId.ToString("D"),
                 PageSize = 20
-            });
+            }, headers: AuthHeaders(influencerToken));
 
             return history.Items.Count == concurrentCount;
         }, TimeSpan.FromSeconds(25));

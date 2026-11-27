@@ -3,18 +3,18 @@ using Ekip.Application.Features.Gamification.Queries.GetReputationHistory;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Ekip.Api.gRPC.Services;
 
+[Authorize]
 public sealed class GamificationGrpcService(ISender sender) : GamificationGrpc.GamificationGrpcBase
 {
     public override async Task<GetReputationHistoryGrpcResponse> GetReputationHistory(
         GetReputationHistoryGrpcRequest request,
         ServerCallContext context)
     {
-        var userId = Guid.TryParse(request.UserId, out var parsedUserId)
-            ? parsedUserId
-            : Guid.Empty;
+        var userId = context.GetAuthenticatedUserId();
 
         var pageSize = request.PageSize == 0 ? 20 : request.PageSize;
         var cursor = request.HasCursor ? request.Cursor : null;
