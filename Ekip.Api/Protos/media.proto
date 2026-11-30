@@ -1,0 +1,99 @@
+syntax = "proto3";
+
+option csharp_namespace = "Ekip.Api.Grpc.Media";
+
+package ekip.media.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service MediaGrpc {
+  rpc RequestMediaUpload (RequestMediaUploadGrpcRequest) returns (RequestMediaUploadGrpcResponse);
+  rpc CompleteMediaUpload (CompleteMediaUploadGrpcRequest) returns (MediaAssetGrpcDto);
+  rpc GetMyMediaAssets (GetMyMediaAssetsGrpcRequest) returns (GetMediaAssetsPagedGrpcResponse);
+  rpc GetMediaAsset (GetMediaAssetGrpcRequest) returns (MediaAssetGrpcDto);
+  rpc GetMediaReadUrl (GetMediaReadUrlGrpcRequest) returns (MediaReadUrlGrpcResponse);
+
+  rpc GetPendingModerationMedia (GetPendingModerationMediaGrpcRequest) returns (GetMediaAssetsPagedGrpcResponse);
+  rpc GetMediaAssetByAdmin (GetMediaAssetGrpcRequest) returns (MediaAssetGrpcDto);
+  rpc GetMediaReadUrlByAdmin (GetMediaReadUrlGrpcRequest) returns (MediaReadUrlGrpcResponse);
+  rpc ModerateMediaByAdmin (ModerateMediaByAdminGrpcRequest) returns (MediaActionGrpcResponse);
+}
+
+message RequestMediaUploadGrpcRequest {
+  int32 usage_context = 1;
+  string content_type = 2;
+  int64 file_size_bytes = 3;
+  optional string file_name = 4;
+}
+
+message RequestMediaUploadGrpcResponse {
+  string media_asset_id = 1;
+  string storage_key = 2;
+  string upload_url = 3;
+  google.protobuf.Timestamp expires_at_utc = 4;
+  map<string, string> required_headers = 5;
+}
+
+message CompleteMediaUploadGrpcRequest {
+  string idempotency_key = 1;
+  string media_asset_id = 2;
+}
+
+message GetMediaAssetGrpcRequest {
+  string media_asset_id = 1;
+}
+
+message GetMediaReadUrlGrpcRequest {
+  string media_asset_id = 1;
+}
+
+message MediaReadUrlGrpcResponse {
+  string media_asset_id = 1;
+  string read_url = 2;
+  bool is_public_url = 3;
+  optional google.protobuf.Timestamp expires_at_utc = 4;
+}
+
+message GetMyMediaAssetsGrpcRequest {
+  optional int32 usage_context = 1;
+  optional int32 moderation_status = 2;
+  optional string cursor = 3;
+  optional int32 page_size = 4;
+}
+
+message GetPendingModerationMediaGrpcRequest {
+  optional int32 moderation_status = 1;
+  optional string cursor = 2;
+  optional int32 page_size = 3;
+}
+
+message MediaAssetGrpcDto {
+  string id = 1;
+  string uploader_id = 2;
+  int32 usage_context = 3;
+  string storage_key = 4;
+  int32 moderation_status = 5;
+  optional double nsfw_probability = 6;
+  optional string error = 7;
+  optional google.protobuf.Timestamp scanned_at_utc = 8;
+  google.protobuf.Timestamp created_at_utc = 9;
+  optional google.protobuf.Timestamp updated_at_utc = 10;
+  optional string public_url = 11;
+}
+
+message GetMediaAssetsPagedGrpcResponse {
+  repeated MediaAssetGrpcDto items = 1;
+  optional string next_cursor = 2;
+  bool has_more = 3;
+}
+
+message ModerateMediaByAdminGrpcRequest {
+  string media_asset_id = 1;
+  bool approve = 2;
+  optional string reason = 3;
+  optional string ip_address = 4;
+}
+
+message MediaActionGrpcResponse {
+  bool success = 1;
+}

@@ -25,22 +25,39 @@ public class MediaAsset : BaseEntity, IAggregateRoot, IAuditableEntity, ISoftDel
         StorageKey = null!;
     }
 
-    private MediaAsset(Guid uploaderId, MediaUsageContext usageContext, string storageKey)
+    private MediaAsset(Guid? assetId, Guid uploaderId, MediaUsageContext usageContext, string storageKey)
     {
+        if (assetId.HasValue)
+            Id = assetId.Value;
+
         UploaderId = uploaderId;
         UsageContext = usageContext;
         StorageKey = storageKey;
-        ModerationStatus = MediaModerationStatus.Pending;
+        ModerationStatus = RequiresModeration(usageContext)
+            ? MediaModerationStatus.Pending
+            : MediaModerationStatus.Approved;
     }
+
+    public static bool RequiresModeration(MediaUsageContext usageContext) =>
+        usageContext == MediaUsageContext.EkipCover;
+
+    public static bool IsPublicContext(MediaUsageContext usageContext) =>
+        usageContext is MediaUsageContext.EkipCover
+            or MediaUsageContext.UserAvatar
+            or MediaUsageContext.UserBanner;
 
     public static Result<MediaAsset> Create(
         Guid uploaderId,
         MediaUsageContext usageContext,
         string storageKey,
-        DateTime utcNow)
+        DateTime utcNow,
+        Guid? assetId = null)
     {
         if (uploaderId == Guid.Empty)
             throw new ArgumentException("UploaderId cannot be empty.", nameof(uploaderId));
+
+        if (assetId == Guid.Empty)
+            throw new ArgumentException("AssetId cannot be empty.", nameof(assetId));
 
         if (!Enum.IsDefined(usageContext))
             return MediaErrors.InvalidUsageContext;
@@ -49,8 +66,11 @@ public class MediaAsset : BaseEntity, IAggregateRoot, IAuditableEntity, ISoftDel
             return MediaErrors.InvalidStorageKey;
 
         var normalizedKey = storageKey.Trim();
-        var asset = new MediaAsset(uploaderId, usageContext, normalizedKey);
-        asset.AddDomainEvent(new MediaUploadedDomainEvent(asset.Id, uploaderId, usageContext, normalizedKey, utcNow));
+        var asset = new MediaAsset(assetId, uploaderId, usageContext, normalizedKey);
+
+        if (RequiresModeration(usageContext))
+            asset.AddDomainEvent(new MediaUploadedDomainEvent(asset.Id, uploaderId, usageContext, normalizedKey, utcNow));
+
         return asset;
     }
 
@@ -62,6 +82,9 @@ public class MediaAsset : BaseEntity, IAggregateRoot, IAuditableEntity, ISoftDel
     {
         if (approveThreshold < 0m || rejectThreshold > 1m || approveThreshold > rejectThreshold)
             throw new ArgumentException("Invalid moderation threshold range.");
+
+        if (!RequiresModeration(UsageContext))
+            return MediaErrors.ModerationNotApplicable;
 
         if (ModerationStatus != MediaModerationStatus.Pending)
             return MediaErrors.InvalidModerationTransition;
@@ -85,6 +108,9 @@ public class MediaAsset : BaseEntity, IAggregateRoot, IAuditableEntity, ISoftDel
 
     public Result MarkAiScanFailed(string error, DateTime utcNow)
     {
+        if (!RequiresModeration(UsageContext))
+            return MediaErrors.ModerationNotApplicable;
+
         if (ModerationStatus != MediaModerationStatus.Pending)
             return MediaErrors.InvalidModerationTransition;
 
@@ -101,6 +127,9 @@ public class MediaAsset : BaseEntity, IAggregateRoot, IAuditableEntity, ISoftDel
 
     public Result ModerateByAdmin(bool approve, string? reason, DateTime utcNow)
     {
+        if (!RequiresModeration(UsageContext))
+            return MediaErrors.ModerationNotApplicable;
+
         var normalizedReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
         if (normalizedReason?.Length > 1000)
             return MediaErrors.InvalidErrorMessage;

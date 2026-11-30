@@ -11,6 +11,9 @@ var postgres = builder.AddPostgres("postgres", password: postgresPassword, port:
     .WithLifetime(ContainerLifetime.Persistent)
     .WithPgWeb();
 
+var storageUser = builder.AddParameter("storage-user", "ekipstorage");
+var storagePassword = builder.AddParameter("storage-password", "EkipDevPass123!", secret: true);
+
 var ekipDb = postgres.AddDatabase("EkipDatabase");
 
 #pragma warning disable ASPIRECERTIFICATES001
@@ -25,12 +28,25 @@ var rabbitmq = builder.AddRabbitMQ("rabbitmq", userName: rabbitUser, password: r
     .WithLifetime(ContainerLifetime.Persistent)
     .WithManagementPlugin();
 
+var rustfs = builder.AddContainer("rustfs", "rustfs/rustfs", "latest")
+    .WithHttpEndpoint(port: 9000, targetPort: 9000, name: "api", isProxied: false)
+    .WithHttpEndpoint(port: 9001, targetPort: 9001, name: "console", isProxied: false)
+    .WithEnvironment("RUSTFS_ACCESS_KEY", storageUser)
+    .WithEnvironment("RUSTFS_SECRET_KEY", storagePassword)
+    .WithEnvironment("RUSTFS_ADDRESS", ":9000")
+    .WithEnvironment("RUSTFS_CONSOLE_ENABLE", "true")
+    .WithEnvironment("RUSTFS_CONSOLE_ADDRESS", ":9001")
+    .WithArgs("/data")
+    .WithVolume("ekip-rustfs-data", "/data")
+    .WithLifetime(ContainerLifetime.Persistent);
+
 builder.AddProject<Projects.Ekip_Api>("ekip-api")
     .WithReference(ekipDb)
     .WithReference(redis)
     .WithReference(rabbitmq)
     .WaitFor(ekipDb)
     .WaitFor(redis)
-    .WaitFor(rabbitmq);
+    .WaitFor(rabbitmq)
+    .WaitFor(rustfs);
 
 builder.Build().Run();

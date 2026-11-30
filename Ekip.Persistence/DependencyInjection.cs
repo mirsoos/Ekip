@@ -7,6 +7,7 @@ using Ekip.Application.Interfaces.Queries.Discount;
 using Ekip.Application.Interfaces.Queries.Ekip;
 using Ekip.Application.Interfaces.Queries.Gamification;
 using Ekip.Application.Interfaces.Queries.Location;
+using Ekip.Application.Interfaces.Queries.Media;
 using Ekip.Application.Interfaces.Queries.Messaging;
 using Ekip.Application.Interfaces.Queries.Notification;
 using Ekip.Application.Interfaces.Queries.Support;
@@ -21,6 +22,7 @@ using Ekip.Application.Interfaces.Repositories.Ekip;
 using Ekip.Application.Interfaces.Repositories.EkipApplication;
 using Ekip.Application.Interfaces.Repositories.Gamification;
 using Ekip.Application.Interfaces.Repositories.Location;
+using Ekip.Application.Interfaces.Repositories.Media;
 using Ekip.Application.Interfaces.Repositories.Messaging;
 using Ekip.Application.Interfaces.Repositories.Moderation;
 using Ekip.Application.Interfaces.Repositories.Notification;
@@ -39,6 +41,7 @@ using Ekip.Persistence.Queries.Discount;
 using Ekip.Persistence.Queries.Ekip;
 using Ekip.Persistence.Queries.Gamification;
 using Ekip.Persistence.Queries.Location;
+using Ekip.Persistence.Queries.Media;
 using Ekip.Persistence.Queries.Messaging;
 using Ekip.Persistence.Queries.Notification;
 using Ekip.Persistence.Queries.Support;
@@ -54,6 +57,7 @@ using Ekip.Persistence.Repositories.Ekip;
 using Ekip.Persistence.Repositories.EkipApplication;
 using Ekip.Persistence.Repositories.Gamification;
 using Ekip.Persistence.Repositories.Location;
+using Ekip.Persistence.Repositories.Media;
 using Ekip.Persistence.Repositories.Messaging;
 using Ekip.Persistence.Repositories.Moderation;
 using Ekip.Persistence.Repositories.Notification;
@@ -126,6 +130,7 @@ public static class DependencyInjection
         services.AddScoped<ISavedEkipQueries, SavedEkipQueries>();
         services.AddScoped<ITrendQueries, TrendQueries>();
         services.AddScoped<IMessagingQueries, MessagingQueries>();
+        services.AddScoped<IMediaQueries, MediaQueries>();
         services.AddScoped<ILocationQueries, LocationQueries>();
         services.AddScoped<ISystemSettingQueries, SystemSettingQueries>();
         services.AddScoped<IBillingQueries, BillingQueries>();
@@ -156,6 +161,7 @@ public static class DependencyInjection
         services.AddScoped<ISystemSettingRepository, SystemSettingRepository>();
         services.AddScoped<ISavedEkipRepository, SavedEkipRepository>();
         services.AddScoped<ITrendRepository, TrendRepository>();
+        services.AddScoped<IMediaRepository, MediaRepository>();
 
         return services;
     }

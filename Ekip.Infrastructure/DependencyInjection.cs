@@ -1,12 +1,13 @@
 ﻿using Ekip.Application.Interfaces;
 using Ekip.Infrastructure.AI;
 using Ekip.Infrastructure.Billing;
-using Ekip.Infrastructure.Caching;
 using Ekip.Infrastructure.Caching.Redis;
+using Ekip.Infrastructure.ExternalChecks.Images;
 using Ekip.Infrastructure.Security.Jwt;
 using Ekip.Infrastructure.Security.Password;
 using Ekip.Infrastructure.Security.ReferralCode;
 using Ekip.Infrastructure.Security.Totp;
+using Ekip.Infrastructure.Storage;
 using Ekip.Infrastructure.Trend;
 using Ekip.Persistence.Context;
 using MassTransit;
@@ -43,6 +44,18 @@ public static class DependencyInjection
         services.AddSingleton(adminJwtOptions);
         services.AddSingleton<IAdminTokenService, AdminJwtTokenService>();
         services.AddSingleton<ITotpService, Rfc6238TotpService>();
+
+        var objectStorageOptions = ObjectStorageOptions.FromConfiguration(configuration);
+        services.AddSingleton(objectStorageOptions);
+        services.AddSingleton<IObjectStorageService, S3ObjectStorageService>();
+
+        var nsfwModerationOptions = NsfwModerationOptions.FromConfiguration(configuration);
+        services.AddSingleton(nsfwModerationOptions);
+
+        if (nsfwModerationOptions.Provider == NsfwScannerProvider.OpenAi)
+            services.AddSingleton<IImageNsfwScanner, OpenAiImageNsfwScanner>();
+        else
+            services.AddSingleton<IImageNsfwScanner, DeterministicImageNsfwScanner>();
 
         services.AddMassTransit(x =>
         {

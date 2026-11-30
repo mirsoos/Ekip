@@ -67,6 +67,11 @@ public sealed class IntegrationTestWebAppFactory : WebApplicationFactory<Program
 
             await TryPurgeQueueAsync(connection, "user-registered");
             await TryPurgeQueueAsync(connection, "user-registered_error");
+
+            await TryPurgeQueueAsync(connection, "media-uploaded-nsfw-scan");
+            await TryPurgeQueueAsync(connection, "media-uploaded-nsfw-scan_error");
+            await TryPurgeQueueAsync(connection, "media-moderation-completed");
+            await TryPurgeQueueAsync(connection, "media-moderation-completed_error");
         }
         catch
         {

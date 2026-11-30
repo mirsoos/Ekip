@@ -32,5 +32,7 @@ public enum NotificationType
     NewDeviceLogin,
     SecurityAlert,
     PaymentSucceeded,
-    PaymentRefunded
+    PaymentRefunded,
+    MediaModerationApproved,
+    MediaModerationRejected
 }

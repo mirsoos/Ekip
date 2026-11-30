@@ -148,4 +148,95 @@ public sealed class MediaReviewAndVectorTests
         validVector[0] = 0.99f;
         Assert.Equal(0.42f, created.PersonalityVector[0]);
     }
+
+    [Theory]
+    [InlineData(MediaUsageContext.UserAvatar)]
+    [InlineData(MediaUsageContext.UserBanner)]
+    [InlineData(MediaUsageContext.ChatAttachment)]
+    [InlineData(MediaUsageContext.ChatTheme)]
+    [InlineData(MediaUsageContext.AbuseReportEvidence)]
+    public void MediaAsset_Create_NonModeratedContext_Should_AutoApprove_Without_UploadEvent(
+        MediaUsageContext usageContext)
+    {
+        var uploaderId = Guid.CreateVersion7();
+        var explicitAssetId = Guid.CreateVersion7();
+
+        var asset = ResultAssert.Success(MediaAsset.Create(
+            uploaderId,
+            usageContext,
+            $"users/{uploaderId:D}/{explicitAssetId:D}",
+            UtcNow,
+            assetId: explicitAssetId));
+
+        Assert.Equal(explicitAssetId, asset.Id);
+        Assert.Equal(MediaModerationStatus.Approved, asset.ModerationStatus);
+        Assert.Empty(asset.DomainEvents);
+    }
+
+    [Theory]
+    [InlineData(MediaUsageContext.UserAvatar)]
+    [InlineData(MediaUsageContext.UserBanner)]
+    [InlineData(MediaUsageContext.ChatAttachment)]
+    [InlineData(MediaUsageContext.ChatTheme)]
+    [InlineData(MediaUsageContext.AbuseReportEvidence)]
+    public void MediaAsset_NonModeratedContext_Should_Reject_AiAndAdminModeration(
+        MediaUsageContext usageContext)
+    {
+        var asset = ResultAssert.Success(MediaAsset.Create(
+            Guid.CreateVersion7(),
+            usageContext,
+            $"media/{Guid.CreateVersion7():D}",
+            UtcNow));
+
+        ResultAssert.Failure(
+            asset.ApplyAiScanResult(0.05m, 0.20m, 0.80m, UtcNow),
+            MediaErrors.ModerationNotApplicable);
+
+        ResultAssert.Failure(
+            asset.MarkAiScanFailed("timeout", UtcNow),
+            MediaErrors.ModerationNotApplicable);
+
+        ResultAssert.Failure(
+            asset.ModerateByAdmin(false, "invalid", UtcNow),
+            MediaErrors.ModerationNotApplicable);
+    }
+
+    [Fact]
+    public void MediaAsset_Create_EkipCover_Should_RequireModeration_And_EmitUploadEvent()
+    {
+        var uploaderId = Guid.CreateVersion7();
+        var explicitAssetId = Guid.CreateVersion7();
+        var key = $"ekips/covers/{uploaderId:D}/{explicitAssetId:D}";
+
+        var asset = ResultAssert.Success(MediaAsset.Create(
+            uploaderId,
+            MediaUsageContext.EkipCover,
+            key,
+            UtcNow,
+            assetId: explicitAssetId));
+
+        Assert.Equal(explicitAssetId, asset.Id);
+        Assert.Equal(MediaModerationStatus.Pending, asset.ModerationStatus);
+        var ev = ResultAssert.HasDomainEvent<MediaUploadedDomainEvent>(asset);
+        Assert.Equal(explicitAssetId, ev.MediaAssetId);
+        Assert.Equal(key, ev.StorageKey);
+    }
+
+    [Fact]
+    public void MediaAsset_DomainContextHelpers_Should_Classify_Public_And_Moderated_Correctly()
+    {
+        Assert.True(MediaAsset.RequiresModeration(MediaUsageContext.EkipCover));
+        Assert.False(MediaAsset.RequiresModeration(MediaUsageContext.UserAvatar));
+        Assert.False(MediaAsset.RequiresModeration(MediaUsageContext.UserBanner));
+        Assert.False(MediaAsset.RequiresModeration(MediaUsageContext.ChatAttachment));
+        Assert.False(MediaAsset.RequiresModeration(MediaUsageContext.ChatTheme));
+        Assert.False(MediaAsset.RequiresModeration(MediaUsageContext.AbuseReportEvidence));
+
+        Assert.True(MediaAsset.IsPublicContext(MediaUsageContext.EkipCover));
+        Assert.True(MediaAsset.IsPublicContext(MediaUsageContext.UserAvatar));
+        Assert.True(MediaAsset.IsPublicContext(MediaUsageContext.UserBanner));
+        Assert.False(MediaAsset.IsPublicContext(MediaUsageContext.ChatAttachment));
+        Assert.False(MediaAsset.IsPublicContext(MediaUsageContext.ChatTheme));
+        Assert.False(MediaAsset.IsPublicContext(MediaUsageContext.AbuseReportEvidence));
+    }
 }

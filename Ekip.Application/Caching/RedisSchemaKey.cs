@@ -15,6 +15,19 @@ public static class RedisSchemaKey
     private const string AdminUsedRefreshTokenPrefix = "ekip:admin:used_rt:";
     private const string ConfigPrefix = "ekip:config:";
     private const string TrendPrefix = "ekip:trend:";
+    private const string MediaPrefix = "ekip:media:";
+
+    public static string MediaUploadTicket(Guid mediaAssetId)
+        => $"{MediaPrefix}upload_ticket:{mediaAssetId:N}";
+
+    public static string CompleteMediaUploadIdempotency(Guid userId, Guid idempotencyKey)
+        => $"{IdempotencyPrefix}complete_media:{userId:N}:{idempotencyKey:N}";
+
+    public static string CompleteMediaUploadLock(Guid mediaAssetId)
+        => $"{LockPrefix}complete_media:{mediaAssetId:N}";
+
+    public static string ModerateMediaLock(Guid mediaAssetId)
+        => $"{LockPrefix}moderate_media:{mediaAssetId:N}";
 
     public static string CityTrends(Guid cityId)
         => $"{TrendPrefix}city:{cityId:N}";

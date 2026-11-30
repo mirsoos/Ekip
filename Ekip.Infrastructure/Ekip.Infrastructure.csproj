@@ -12,15 +12,14 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include="ExternalChecks\Images\" />
     <Folder Include="ExternalChecks\Texts\" />
     <Folder Include="FaceRecognization\" />
     <Folder Include="Messaging\" />
-    <Folder Include="Storage\" />
     <Folder Include="Notifications\" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="AWSSDK.S3" Version="4.1.2.1" />
     <PackageReference Include="Konscious.Security.Cryptography.Argon2" Version="1.3.1" />
     <PackageReference Include="MassTransit.RabbitMQ" Version="8.5.12" />
     <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.23.0" />

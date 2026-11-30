@@ -166,6 +166,7 @@ app.MapGrpcService<AdminGrpcService>();
 app.MapGrpcService<ConfigurationGrpcService>();
 app.MapGrpcService<BookmarkGrpcService>();
 app.MapGrpcService<TrendGrpcService>();
+app.MapGrpcService<MediaGrpcService>();
 app.MapControllers();
 
 app.Run();
