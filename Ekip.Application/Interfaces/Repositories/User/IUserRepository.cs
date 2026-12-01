@@ -15,6 +15,9 @@ public interface IUserRepository
     Task<UserAccount?> GetAccountByEmailAsync(Email email, CancellationToken cancellationToken = default);
     Task<UserAccount?> GetAccountByPhoneNumberAsync(PhoneNumber phoneNumber, CancellationToken cancellationToken = default);
     Task<UserProfile?> GetProfileByUserIdAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<UserAccount?> GetAccountByIdForUpdateAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<UserAccount?> GetAccountByOAuthProviderAsync(string provider, string providerUserId, CancellationToken cancellationToken = default);
+    Task<bool> IsOAuthProviderLinkedToAnotherUserAsync(string provider, string providerUserId, Guid excludeUserId, CancellationToken cancellationToken = default);
     void AddAccount(UserAccount account);
     void AddProfile(UserProfile profile);
 }

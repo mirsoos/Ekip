@@ -16,7 +16,19 @@ public static class RedisSchemaKey
     private const string ConfigPrefix = "ekip:config:";
     private const string TrendPrefix = "ekip:trend:";
     private const string MediaPrefix = "ekip:media:";
+    private const string OAuthRegistrationPrefix = "ekip:auth:oauth_reg:";
 
+    public static string OAuthRegistrationToken(string tokenHash)
+        => $"{OAuthRegistrationPrefix}{tokenHash}";
+
+    public static string OAuthLoginLock(string provider, string providerUserId)
+        => $"{LockPrefix}oauth_login:{provider.Trim().ToLowerInvariant()}:{providerUserId.Trim()}";
+
+    public static string CompleteOAuthRegisterLock(string tokenHash)
+        => $"{LockPrefix}oauth_register:{tokenHash}";
+
+    public static string OAuthLinkLock(Guid userId)
+        => $"{LockPrefix}oauth_link:{userId:N}";
     public static string MediaUploadTicket(Guid mediaAssetId)
         => $"{MediaPrefix}upload_ticket:{mediaAssetId:N}";
 

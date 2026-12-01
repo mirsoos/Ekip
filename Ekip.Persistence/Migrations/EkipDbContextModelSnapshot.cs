@@ -2735,6 +2735,13 @@ namespace Ekip.Persistence.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("national_id_hash");
 
+                    b.Property<string>("OAuthProviders")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("oauth_providers")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<string>("PasswordHash")
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)")
@@ -2791,6 +2798,13 @@ namespace Ekip.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_user_account_national_id_hash")
                         .HasFilter("national_id_hash IS NOT NULL");
+
+                    b.HasIndex("OAuthProviders")
+                        .HasDatabaseName("ix_user_account_oauth_providers")
+                        .HasFilter("is_deleted = false");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("OAuthProviders"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("OAuthProviders"), new[] { "jsonb_path_ops" });
 
                     b.HasIndex("PhoneNumber")
                         .IsUnique()
@@ -3861,38 +3875,6 @@ namespace Ekip.Persistence.Migrations
                         .HasForeignKey("ReferredById")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_user_account_user_account_referred_by_id");
-
-                    b.OwnsMany("Ekip.Domain.ValueObjects.User.OAuthProviderLogin", "OAuthProviders", b1 =>
-                        {
-                            b1.Property<Guid>("UserAccountId");
-
-                            b1.Property<int>("__synthesizedOrdinal")
-                                .ValueGeneratedOnAdd();
-
-                            b1.Property<string>("Email");
-
-                            b1.Property<DateTime>("LinkedAtUtc");
-
-                            b1.Property<string>("Provider")
-                                .IsRequired();
-
-                            b1.Property<string>("ProviderUserId")
-                                .IsRequired();
-
-                            b1.HasKey("UserAccountId", "__synthesizedOrdinal");
-
-                            b1.ToTable("user_account");
-
-                            b1
-                                .ToJson("oauth_providers")
-                                .HasColumnType("jsonb");
-
-                            b1.WithOwner()
-                                .HasForeignKey("UserAccountId")
-                                .HasConstraintName("fk_user_account_user_account_user_account_id");
-                        });
-
-                    b.Navigation("OAuthProviders");
                 });
 
             modelBuilder.Entity("Ekip.Domain.Entities.User.UserDeviceSession", b =>

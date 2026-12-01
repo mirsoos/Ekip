@@ -41,13 +41,19 @@ public sealed class UserAccountConfiguration : IEntityTypeConfiguration<UserAcco
             .IsRequired()
             .HasMaxLength(20);
 
-        // JSONB Mapping for OAuthProviders
-        builder.OwnsMany(x => x.OAuthProviders, nav =>
-        {
-            nav.ToJson();
-            nav.ToJson("oauth_providers");
-        });
-        builder.Navigation(x => x.OAuthProviders).HasField("_oauthProviders").UsePropertyAccessMode(PropertyAccessMode.Field);
+        // JSONB Mapping + GIN Index for OAuthProviders
+        builder.Property(x => x.OAuthProviders)
+            .HasField("_oauthProviders")
+            .UsePropertyAccessMode(PropertyAccessMode.Field)
+            .HasColumnName("oauth_providers")
+            .HasColumnType("jsonb")
+            .HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(OAuthProvidersJsonbConverter.Converter, OAuthProvidersJsonbConverter.Comparer);
+
+        builder.HasIndex(x => x.OAuthProviders)
+            .HasMethod("gin")
+            .HasOperators("jsonb_path_ops")
+            .HasFilter("is_deleted = false");
         // Self-Referencing Referral FK
         builder.HasOne<UserAccount>()
             .WithMany()

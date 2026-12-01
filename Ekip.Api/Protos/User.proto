@@ -18,6 +18,11 @@ service UserGrpc {
   rpc Logout (LogoutGrpcRequest) returns (LogoutGrpcResponse);
   rpc RevokeSession (RevokeSessionGrpcRequest) returns (RevokeSessionGrpcResponse);
   rpc GetUserActiveSessions (GetUserActiveSessionsGrpcRequest) returns (GetUserActiveSessionsGrpcResponse);
+  rpc LoginWithOAuth (LoginWithOAuthGrpcRequest) returns (LoginWithOAuthGrpcResponse);
+  rpc CompleteOAuthRegistration (CompleteOAuthRegistrationGrpcRequest) returns (AuthTokensGrpcResponse);
+  rpc LinkOAuthProvider (LinkOAuthProviderGrpcRequest) returns (OAuthActionGrpcResponse);
+  rpc UnlinkOAuthProvider (UnlinkOAuthProviderGrpcRequest) returns (OAuthActionGrpcResponse);
+  rpc GetLinkedOAuthProviders (GetLinkedOAuthProvidersGrpcRequest) returns (GetLinkedOAuthProvidersGrpcResponse);
 }
 
 message LoginGrpcRequest {
@@ -188,4 +193,70 @@ message UpdateProfileDetailsGrpcRequest {
   optional string job_title = 4;
   optional string city_id = 5;
   optional int32 mbti_types = 6;
+}
+
+message LoginWithOAuthGrpcRequest {
+  int32 provider = 1;
+  string id_token = 2;
+  string device_id = 3;
+  int32 device_type = 4;
+  optional string device_name = 5;
+  optional string app_version = 6;
+  optional string fcm_push_token = 7;
+  optional string ip_address = 8;
+}
+
+message LoginWithOAuthGrpcResponse {
+  bool requires_registration = 1;
+  optional AuthTokensGrpcResponse tokens = 2;
+  optional string registration_token = 3;
+  optional google.protobuf.Timestamp registration_token_expires_at_utc = 4;
+  optional string prefill_email = 5;
+  optional string prefill_first_name = 6;
+  optional string prefill_last_name = 7;
+}
+
+message CompleteOAuthRegistrationGrpcRequest {
+  string registration_token = 1;
+  string username = 2;
+  string first_name = 3;
+  string last_name = 4;
+  int32 user_gender = 5;
+  string birth_date = 6;
+  string device_id = 7;
+  int32 device_type = 8;
+  optional string phone_number = 9;
+  optional string city_id = 10;
+  optional string referral_code = 11;
+  optional string device_name = 12;
+  optional string app_version = 13;
+  optional string fcm_push_token = 14;
+  optional string ip_address = 15;
+}
+
+message LinkOAuthProviderGrpcRequest {
+  int32 provider = 1;
+  string id_token = 2;
+}
+
+message UnlinkOAuthProviderGrpcRequest {
+  int32 provider = 1;
+}
+
+message OAuthActionGrpcResponse {
+  bool success = 1;
+}
+
+message GetLinkedOAuthProvidersGrpcRequest {
+}
+
+message LinkedOAuthProviderGrpcDto {
+  string provider = 1;
+  optional string email = 2;
+  google.protobuf.Timestamp linked_at_utc = 3;
+}
+
+message GetLinkedOAuthProvidersGrpcResponse {
+  bool has_password = 1;
+  repeated LinkedOAuthProviderGrpcDto providers = 2;
 }

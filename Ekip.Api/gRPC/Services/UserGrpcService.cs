@@ -1,14 +1,19 @@
 ﻿using Ekip.Api.Grpc.User;
 using Ekip.Application.DTOs.User;
+using Ekip.Application.Features.User.Commands.CompleteOAuthRegistration;
+using Ekip.Application.Features.User.Commands.LinkOAuthProvider;
+using Ekip.Application.Features.User.Commands.LoginWithOAuth;
 using Ekip.Application.Features.User.Commands.LoginWithPassword;
 using Ekip.Application.Features.User.Commands.Logout;
 using Ekip.Application.Features.User.Commands.RefreshToken;
 using Ekip.Application.Features.User.Commands.RegisterUser;
 using Ekip.Application.Features.User.Commands.RevokeSession;
 using Ekip.Application.Features.User.Commands.SetMoodWidget;
+using Ekip.Application.Features.User.Commands.UnlinkOAuthProvider;
 using Ekip.Application.Features.User.Commands.UpdateProfileDetails;
 using Ekip.Application.Features.User.Commands.UpdateUserInterests;
 using Ekip.Application.Features.User.Commands.UpdateUserSocialLinks;
+using Ekip.Application.Features.User.Queries.GetLinkedOAuthProviders;
 using Ekip.Application.Features.User.Queries.GetUserActiveSessions;
 using Ekip.Application.Features.User.Queries.GetUserProfile;
 using Ekip.Domain.Enums.User;
@@ -379,4 +384,162 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
             DateTime.SpecifyKind(tokens.RefreshTokenExpiresAtUtc, DateTimeKind.Utc)),
         TokenVersion = tokens.TokenVersion
     };
+
+    public override async Task<LoginWithOAuthGrpcResponse> LoginWithOAuth(
+        LoginWithOAuthGrpcRequest request,
+        ServerCallContext context)
+    {
+        var ipAddress = context.ResolveClientIpAddress(request.HasIpAddress ? request.IpAddress : null);
+
+        var command = new LoginWithOAuthCommand(
+            Provider: (OAuthProvider)request.Provider,
+            IdToken: request.IdToken,
+            DeviceId: request.DeviceId,
+            DeviceType: (DeviceType)request.DeviceType,
+            DeviceName: request.HasDeviceName ? request.DeviceName : null,
+            AppVersion: request.HasAppVersion ? request.AppVersion : null,
+            FcmPushToken: request.HasFcmPushToken ? request.FcmPushToken : null,
+            IpAddress: ipAddress);
+
+        var result = await sender.Send(command, context.CancellationToken);
+        var dto = result.GetValueOrThrowRpc();
+
+        var response = new LoginWithOAuthGrpcResponse
+        {
+            RequiresRegistration = dto.RequiresRegistration
+        };
+
+        if (dto.Tokens is not null)
+            response.Tokens = MapAuthTokens(dto.Tokens);
+
+        if (dto.RegistrationToken is not null)
+            response.RegistrationToken = dto.RegistrationToken;
+
+        if (dto.RegistrationTokenExpiresAtUtc.HasValue)
+        {
+            response.RegistrationTokenExpiresAtUtc = Timestamp.FromDateTime(
+                DateTime.SpecifyKind(dto.RegistrationTokenExpiresAtUtc.Value, DateTimeKind.Utc));
+        }
+
+        if (dto.PrefillEmail is not null)
+            response.PrefillEmail = dto.PrefillEmail;
+
+        if (dto.PrefillFirstName is not null)
+            response.PrefillFirstName = dto.PrefillFirstName;
+
+        if (dto.PrefillLastName is not null)
+            response.PrefillLastName = dto.PrefillLastName;
+
+        return response;
+    }
+
+    public override async Task<AuthTokensGrpcResponse> CompleteOAuthRegistration(
+        CompleteOAuthRegistrationGrpcRequest request,
+        ServerCallContext context)
+    {
+        var birthDate = DateOnly.TryParseExact(
+            request.BirthDate,
+            "yyyy-MM-dd",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out var parsedDate)
+            ? parsedDate
+            : default;
+
+        Guid? cityId = null;
+        if (request.HasCityId && !string.IsNullOrWhiteSpace(request.CityId))
+        {
+            cityId = Guid.TryParse(request.CityId, out var parsedCityId)
+                ? parsedCityId
+                : Guid.Empty;
+        }
+
+        var ipAddress = context.ResolveClientIpAddress(request.HasIpAddress ? request.IpAddress : null);
+
+        var command = new CompleteOAuthRegistrationCommand(
+            RegistrationToken: request.RegistrationToken,
+            Username: request.Username,
+            FirstName: request.FirstName,
+            LastName: request.LastName,
+            UserGender: (Gender)request.UserGender,
+            BirthDate: birthDate,
+            DeviceId: request.DeviceId,
+            DeviceType: (DeviceType)request.DeviceType,
+            PhoneNumber: request.HasPhoneNumber ? request.PhoneNumber : null,
+            CityId: cityId,
+            ReferralCode: request.HasReferralCode ? request.ReferralCode : null,
+            DeviceName: request.HasDeviceName ? request.DeviceName : null,
+            AppVersion: request.HasAppVersion ? request.AppVersion : null,
+            FcmPushToken: request.HasFcmPushToken ? request.FcmPushToken : null,
+            IpAddress: ipAddress);
+
+        var result = await sender.Send(command, context.CancellationToken);
+        var tokens = result.GetValueOrThrowRpc();
+
+        return MapAuthTokens(tokens);
+    }
+
+    [Authorize]
+    public override async Task<OAuthActionGrpcResponse> LinkOAuthProvider(
+        LinkOAuthProviderGrpcRequest request,
+        ServerCallContext context)
+    {
+        var command = new LinkOAuthProviderCommand(
+            UserId: context.GetAuthenticatedUserId(),
+            Provider: (OAuthProvider)request.Provider,
+            IdToken: request.IdToken);
+
+        var result = await sender.Send(command, context.CancellationToken);
+        result.EnsureSuccess();
+
+        return new OAuthActionGrpcResponse { Success = true };
+    }
+
+    [Authorize]
+    public override async Task<OAuthActionGrpcResponse> UnlinkOAuthProvider(
+        UnlinkOAuthProviderGrpcRequest request,
+        ServerCallContext context)
+    {
+        var command = new UnlinkOAuthProviderCommand(
+            UserId: context.GetAuthenticatedUserId(),
+            Provider: (OAuthProvider)request.Provider);
+
+        var result = await sender.Send(command, context.CancellationToken);
+        result.EnsureSuccess();
+
+        return new OAuthActionGrpcResponse { Success = true };
+    }
+
+    [Authorize]
+    public override async Task<GetLinkedOAuthProvidersGrpcResponse> GetLinkedOAuthProviders(
+        GetLinkedOAuthProvidersGrpcRequest request,
+        ServerCallContext context)
+    {
+        var query = new GetLinkedOAuthProvidersQuery(context.GetAuthenticatedUserId());
+
+        var result = await sender.Send(query, context.CancellationToken);
+        var dto = result.GetValueOrThrowRpc();
+
+        var response = new GetLinkedOAuthProvidersGrpcResponse
+        {
+            HasPassword = dto.HasPassword
+        };
+
+        foreach (var provider in dto.Providers)
+        {
+            var item = new LinkedOAuthProviderGrpcDto
+            {
+                Provider = provider.Provider,
+                LinkedAtUtc = Timestamp.FromDateTime(
+                    DateTime.SpecifyKind(provider.LinkedAtUtc, DateTimeKind.Utc))
+            };
+
+            if (provider.Email is not null)
+                item.Email = provider.Email;
+
+            response.Providers.Add(item);
+        }
+
+        return response;
+    }
 }

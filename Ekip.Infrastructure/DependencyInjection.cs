@@ -4,6 +4,7 @@ using Ekip.Infrastructure.Billing;
 using Ekip.Infrastructure.Caching.Redis;
 using Ekip.Infrastructure.ExternalChecks.Images;
 using Ekip.Infrastructure.Security.Jwt;
+using Ekip.Infrastructure.Security.OAuth;
 using Ekip.Infrastructure.Security.Password;
 using Ekip.Infrastructure.Security.ReferralCode;
 using Ekip.Infrastructure.Security.Totp;
@@ -44,6 +45,10 @@ public static class DependencyInjection
         services.AddSingleton(adminJwtOptions);
         services.AddSingleton<IAdminTokenService, AdminJwtTokenService>();
         services.AddSingleton<ITotpService, Rfc6238TotpService>();
+
+        var oauthOptions = OAuthOptions.FromConfiguration(configuration);
+        services.AddSingleton(oauthOptions);
+        services.AddSingleton<IOAuthTokenValidator, GoogleOAuthTokenValidator>();
 
         var objectStorageOptions = ObjectStorageOptions.FromConfiguration(configuration);
         services.AddSingleton(objectStorageOptions);

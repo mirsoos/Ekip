@@ -7,4 +7,7 @@ public interface IUserQueries
     Task<UserProfileDto?> GetProfileByIdAsync(
         Guid userId,
         CancellationToken cancellationToken = default);
+    Task<LinkedOAuthProvidersResultDto?> GetLinkedOAuthProvidersAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default);
 }

@@ -48,4 +48,11 @@ public sealed record OAuthProviderLogin
 
         return new OAuthProviderLogin(normalizedProvider, normalizedProviderUserId, normalizedEmail, linkedAtUtc);
     }
+
+    internal static OAuthProviderLogin Rehydrate(
+        string provider,
+        string providerUserId,
+        string? email,
+        DateTime linkedAtUtc) =>
+        new(provider, providerUserId, email, linkedAtUtc);
 }

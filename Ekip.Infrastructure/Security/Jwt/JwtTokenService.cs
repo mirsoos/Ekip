@@ -1,9 +1,10 @@
-﻿using System.Buffers.Text;
-using System.Security.Cryptography;
-using System.Text;
+﻿using Ekip.Application.DTOs.User;
 using Ekip.Application.Interfaces;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using System.Buffers.Text;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Ekip.Infrastructure.Security.Jwt;
 
@@ -108,4 +109,18 @@ internal sealed class JwtTokenService : ITokenService
 
         return Convert.ToHexStringLower(hashBuffer);
     }
+
+    public OpaqueTokenResult GenerateOpaqueToken(TimeSpan ttl, DateTime utcNow)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(ttl, TimeSpan.Zero);
+
+        Span<byte> randomBytes = stackalloc byte[RefreshTokenSizeBytes];
+        RandomNumberGenerator.Fill(randomBytes);
+
+        var rawToken = Base64Url.EncodeToString(randomBytes);
+        var tokenHash = HashRefreshToken(rawToken);
+        return new OpaqueTokenResult(rawToken, tokenHash, utcNow.Add(ttl));
+    }
+
+    public string HashOpaqueToken(string rawToken) => HashRefreshToken(rawToken);
 }

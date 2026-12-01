@@ -52,6 +52,44 @@ internal sealed class UserQueries(ISqlConnectionFactory connectionFactory) : IUs
         WHERE u.id = @UserId AND u.is_deleted = false;
         """;
 
+    private const string GetLinkedOAuthProvidersSql = """
+        SELECT
+            (password_hash IS NOT NULL) AS HasPassword,
+            oauth_providers::text AS OAuthProvidersJson
+        FROM user_account
+        WHERE id = @UserId
+          AND is_deleted = FALSE
+        LIMIT 1;
+        """;
+
+    public async Task<LinkedOAuthProvidersResultDto?> GetLinkedOAuthProvidersAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
+
+        var command = new CommandDefinition(
+            GetLinkedOAuthProvidersSql,
+            new { UserId = userId },
+            cancellationToken: cancellationToken);
+
+        var row = await connection.QuerySingleOrDefaultAsync<LinkedOAuthRow>(command);
+        if (row is null)
+            return null;
+
+        var providers = string.IsNullOrWhiteSpace(row.OAuthProvidersJson)
+            ? []
+            : JsonSerializer.Deserialize<List<LinkedOAuthProviderDto>>(row.OAuthProvidersJson, JsonOptions) ?? [];
+
+        return new LinkedOAuthProvidersResultDto(row.HasPassword, providers);
+    }
+
+    private sealed class LinkedOAuthRow
+    {
+        public bool HasPassword { get; init; }
+        public string? OAuthProvidersJson { get; init; }
+    }
+
     public async Task<UserProfileDto?> GetProfileByIdAsync(
         Guid userId,
         CancellationToken cancellationToken = default)

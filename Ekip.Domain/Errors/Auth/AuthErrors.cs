@@ -91,4 +91,32 @@ public static class AuthErrors
     public static readonly Error InvalidCursor = Error.Validation(
         "AUTH.INVALID_CURSOR",
         "The provided pagination cursor is invalid.");
+
+    public static readonly Error InvalidOAuthProvider = Error.Validation(
+        "AUTH.INVALID_OAUTH_PROVIDER",
+        "The specified OAuth provider is not supported.");
+
+    public static readonly Error InvalidOAuthIdToken = Error.Validation(
+        "AUTH.INVALID_OAUTH_ID_TOKEN",
+        "OAuth ID token is required and must be well-formed.");
+
+    public static readonly Error OAuthTokenVerificationFailed = Error.Unauthorized(
+        "AUTH.OAUTH_TOKEN_VERIFICATION_FAILED",
+        "OAuth ID token could not be verified.");
+
+    public static readonly Error OAuthRegistrationTokenInvalidOrExpired = Error.Unauthorized(
+        "AUTH.OAUTH_REGISTRATION_TOKEN_INVALID_OR_EXPIRED",
+        "OAuth registration session is invalid or has expired.");
+
+    public static readonly Error OAuthAccountAlreadyLinkedToAnotherUser = Error.Conflict(
+        "AUTH.OAUTH_ACCOUNT_ALREADY_LINKED_TO_ANOTHER_USER",
+        "This OAuth account is already linked to another user.");
+
+    public static readonly Error OAuthOperationInProgress = Error.Conflict(
+        "AUTH.OAUTH_OPERATION_IN_PROGRESS",
+        "An OAuth authentication or linking operation is already in progress.");
+
+    public static readonly Error OAuthProviderUnavailable = Error.Failure(
+        "AUTH.OAUTH_PROVIDER_UNAVAILABLE",
+        "OAuth identity provider is temporarily unavailable.");
 }

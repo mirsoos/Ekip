@@ -1,4 +1,6 @@
-﻿namespace Ekip.Application.Interfaces;
+﻿using Ekip.Application.DTOs.User;
+
+namespace Ekip.Application.Interfaces;
 
 public sealed record AccessTokenResult(
     string Token,
@@ -18,6 +20,9 @@ public interface ITokenService
         DateTime utcNow);
 
     RefreshTokenResult GenerateRefreshToken(DateTime utcNow);
+    OpaqueTokenResult GenerateOpaqueToken(TimeSpan ttl, DateTime utcNow);
+
+    string HashOpaqueToken(string rawToken);
 
     string HashRefreshToken(string rawRefreshToken);
 }

@@ -1,5 +1,6 @@
 ﻿using Ekip.Application.Behaviors;
 using Ekip.Application.Interfaces;
+using Ekip.Application.Services.Auth;
 using Ekip.Application.Services.Billing;
 using Ekip.Application.Services.Trend;
 using FluentValidation;
@@ -23,6 +24,7 @@ public static class DependencyInjection
         services.AddValidatorsFromAssembly(assembly, includeInternalTypes: true);
         services.AddScoped<IPendingPaymentExpirationProcessor, PendingPaymentExpirationProcessor>();
         services.AddScoped<ICityTrendCalculationProcessor, CityTrendCalculationProcessor>();
+        services.AddScoped<IUserSessionIssuer, UserSessionIssuer>();
         return services;
     }
 }

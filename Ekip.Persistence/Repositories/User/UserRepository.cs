@@ -1,8 +1,10 @@
 ﻿using Ekip.Application.Interfaces.Repositories.User;
 using Ekip.Domain.Entities.User;
 using Ekip.Domain.ValueObjects.User;
+using Ekip.Persistence.Configurations.User;
 using Ekip.Persistence.Context;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 
 namespace Ekip.Persistence.Repositories.User;
 
@@ -98,5 +100,74 @@ internal sealed class UserRepository(EkipDbContext dbContext) : IUserRepository
     public void AddProfile(UserProfile profile)
     {
         dbContext.Set<UserProfile>().Add(profile);
+    }
+
+    public async Task<UserAccount?> GetAccountByIdForUpdateAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM user_account WHERE id = {userId} AND is_deleted = FALSE FOR UPDATE",
+            cancellationToken);
+
+        return await dbContext.Set<UserAccount>()
+            .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+    }
+
+    public async Task<UserAccount?> GetAccountByOAuthProviderAsync(
+        string provider,
+        string providerUserId,
+        CancellationToken cancellationToken = default)
+    {
+        var filterJson = BuildOAuthContainmentJson(provider, providerUserId);
+
+        var matchedUserId = await dbContext.Database
+            .SqlQuery<Guid>($"""
+                SELECT id AS "Value"
+                FROM user_account
+                WHERE is_deleted = FALSE
+                  AND oauth_providers @> CAST({filterJson} AS jsonb)
+                LIMIT 1
+                """)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (matchedUserId == Guid.Empty)
+            return null;
+
+        return await dbContext.Set<UserAccount>()
+            .FirstOrDefaultAsync(u => u.Id == matchedUserId, cancellationToken);
+    }
+
+    public async Task<bool> IsOAuthProviderLinkedToAnotherUserAsync(
+        string provider,
+        string providerUserId,
+        Guid excludeUserId,
+        CancellationToken cancellationToken = default)
+    {
+        var filterJson = BuildOAuthContainmentJson(provider, providerUserId);
+
+        var matchedUserId = await dbContext.Database
+            .SqlQuery<Guid>($"""
+                SELECT id AS "Value"
+                FROM user_account
+                WHERE is_deleted = FALSE
+                  AND id <> {excludeUserId}
+                  AND oauth_providers @> CAST({filterJson} AS jsonb)
+                LIMIT 1
+                """)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return matchedUserId != Guid.Empty;
+    }
+
+    private static string BuildOAuthContainmentJson(string provider, string providerUserId)
+    {
+        var entry = new Dictionary<string, string>(2, StringComparer.Ordinal)
+        {
+            [OAuthProvidersJsonbConverter.ProviderJsonProperty] = provider.Trim().ToLowerInvariant(),
+            [OAuthProvidersJsonbConverter.ProviderUserIdJsonProperty] = providerUserId.Trim()
+        };
+
+        return JsonSerializer.Serialize(new[] { entry });
     }
 }
