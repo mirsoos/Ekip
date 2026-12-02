@@ -36,6 +36,24 @@ var adminJwtOptions = AdminJwtOptions.FromConfiguration(builder.Configuration);
 var billingOptions = BillingOptions.FromConfiguration(builder.Configuration);
 builder.Services.AddSingleton(billingOptions);
 
+var corsOptions = CorsOptions.FromConfiguration(builder.Configuration);
+builder.Services.AddSingleton(corsOptions);
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy(CorsOptions.PolicyName, policy =>
+    {
+        policy.WithOrigins([.. corsOptions.AllowedOrigins])
+            .WithMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+            .WithHeaders([.. corsOptions.AllowedHeaders])
+            .WithExposedHeaders([.. corsOptions.ExposedHeaders])
+            .SetPreflightMaxAge(TimeSpan.FromMinutes(corsOptions.PreflightMaxAgeMinutes));
+
+        if (corsOptions.AllowCredentials)
+            policy.AllowCredentials();
+    });
+});
+
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -142,32 +160,34 @@ if (app.Environment.IsDevelopment())
     using var scope = app.Services.CreateScope();
     var dbContext = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
     await dbContext.Database.MigrateAsync();
-
-    app.UseHttpsRedirection();
 }
 
+app.UseRouting();
+app.UseGrpcWeb(new GrpcWebOptions { DefaultEnabled = true });
+app.UseCors(CorsOptions.PolicyName);
 app.UseAuthentication();
 app.UseAuthorization();
-app.MapGrpcService<UserGrpcService>();
-app.MapGrpcService<GamificationGrpcService>();
-app.MapGrpcService<EkipGrpcService>();
-app.MapGrpcService<EkipApplicationGrpcService>();
-app.MapGrpcService<UserRelationGrpcService>();
-app.MapGrpcService<ProfileReviewGrpcService>();
-app.MapGrpcService<MessagingGrpcService>();
-app.MapGrpcService<NotificationGrpcService>();
-app.MapGrpcService<PromoCodeGrpcService>();
-app.MapGrpcService<ModerationGrpcService>();
-app.MapGrpcService<SupportGrpcService>();
-app.MapGrpcService<AiGrpcService>();
-app.MapGrpcService<LocationGrpcService>();
-app.MapGrpcService<BillingGrpcService>();
-app.MapGrpcService<AdminGrpcService>();
-app.MapGrpcService<ConfigurationGrpcService>();
-app.MapGrpcService<BookmarkGrpcService>();
-app.MapGrpcService<TrendGrpcService>();
-app.MapGrpcService<MediaGrpcService>();
-app.MapControllers();
+
+app.MapGrpcService<UserGrpcService>().RequireCors(CorsOptions.PolicyName);
+app.MapGrpcService<GamificationGrpcService>().RequireCors(CorsOptions.PolicyName);
+app.MapGrpcService<EkipGrpcService>().RequireCors(CorsOptions.PolicyName);
+app.MapGrpcService<EkipApplicationGrpcService>().RequireCors(CorsOptions.PolicyName);
+app.MapGrpcService<UserRelationGrpcService>().RequireCors(CorsOptions.PolicyName);
+app.MapGrpcService<ProfileReviewGrpcService>().RequireCors(CorsOptions.PolicyName);
+app.MapGrpcService<MessagingGrpcService>().RequireCors(CorsOptions.PolicyName);
+app.MapGrpcService<NotificationGrpcService>().RequireCors(CorsOptions.PolicyName);
+app.MapGrpcService<PromoCodeGrpcService>().RequireCors(CorsOptions.PolicyName);
+app.MapGrpcService<ModerationGrpcService>().RequireCors(CorsOptions.PolicyName);
+app.MapGrpcService<SupportGrpcService>().RequireCors(CorsOptions.PolicyName);
+app.MapGrpcService<AiGrpcService>().RequireCors(CorsOptions.PolicyName);
+app.MapGrpcService<LocationGrpcService>().RequireCors(CorsOptions.PolicyName);
+app.MapGrpcService<BillingGrpcService>().RequireCors(CorsOptions.PolicyName);
+app.MapGrpcService<AdminGrpcService>().RequireCors(CorsOptions.PolicyName);
+app.MapGrpcService<ConfigurationGrpcService>().RequireCors(CorsOptions.PolicyName);
+app.MapGrpcService<BookmarkGrpcService>().RequireCors(CorsOptions.PolicyName);
+app.MapGrpcService<TrendGrpcService>().RequireCors(CorsOptions.PolicyName);
+app.MapGrpcService<MediaGrpcService>().RequireCors(CorsOptions.PolicyName);
+app.MapControllers().RequireCors(CorsOptions.PolicyName);
 
 app.Run();
 public partial class Program;
