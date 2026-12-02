@@ -3,16 +3,22 @@ using Ekip.Application.DTOs.User;
 using Ekip.Application.Features.User.Commands.CompleteOAuthRegistration;
 using Ekip.Application.Features.User.Commands.LinkOAuthProvider;
 using Ekip.Application.Features.User.Commands.LoginWithOAuth;
+using Ekip.Application.Features.User.Commands.LoginWithOtp;
 using Ekip.Application.Features.User.Commands.LoginWithPassword;
 using Ekip.Application.Features.User.Commands.Logout;
 using Ekip.Application.Features.User.Commands.RefreshToken;
 using Ekip.Application.Features.User.Commands.RegisterUser;
+using Ekip.Application.Features.User.Commands.RequestOtp;
+using Ekip.Application.Features.User.Commands.RequestTwoFactorOtp;
+using Ekip.Application.Features.User.Commands.ResetPasswordWithOtp;
 using Ekip.Application.Features.User.Commands.RevokeSession;
 using Ekip.Application.Features.User.Commands.SetMoodWidget;
+using Ekip.Application.Features.User.Commands.SetTwoFactorWithOtp;
 using Ekip.Application.Features.User.Commands.UnlinkOAuthProvider;
 using Ekip.Application.Features.User.Commands.UpdateProfileDetails;
 using Ekip.Application.Features.User.Commands.UpdateUserInterests;
 using Ekip.Application.Features.User.Commands.UpdateUserSocialLinks;
+using Ekip.Application.Features.User.Commands.VerifyRegisterOtp;
 using Ekip.Application.Features.User.Queries.GetLinkedOAuthProviders;
 using Ekip.Application.Features.User.Queries.GetUserActiveSessions;
 using Ekip.Application.Features.User.Queries.GetUserProfile;
@@ -542,4 +548,115 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
 
         return response;
     }
+    public override async Task<OtpDispatchGrpcResponse> RequestOtp(
+        RequestOtpGrpcRequest request,
+        ServerCallContext context)
+    {
+        var command = new RequestOtpCommand(
+            Purpose: (OtpPurpose)request.Purpose,
+            Channel: (OtpChannel)request.Channel,
+            Identifier: request.Identifier);
+
+        var result = await sender.Send(command, context.CancellationToken);
+        var dto = result.GetValueOrThrowRpc();
+
+        return MapOtpDispatch(dto);
+    }
+
+    public override async Task<VerifyRegisterOtpGrpcResponse> VerifyRegisterOtp(
+        VerifyRegisterOtpGrpcRequest request,
+        ServerCallContext context)
+    {
+        var command = new VerifyRegisterOtpCommand(
+            Channel: (OtpChannel)request.Channel,
+            Identifier: request.Identifier,
+            Code: request.Code);
+
+        var result = await sender.Send(command, context.CancellationToken);
+        var dto = result.GetValueOrThrowRpc();
+
+        return new VerifyRegisterOtpGrpcResponse
+        {
+            VerificationToken = dto.VerificationToken,
+            ExpiresAtUtc = Timestamp.FromDateTime(
+                DateTime.SpecifyKind(dto.ExpiresAtUtc, DateTimeKind.Utc))
+        };
+    }
+
+    public override async Task<AuthTokensGrpcResponse> LoginWithOtp(
+        LoginWithOtpGrpcRequest request,
+        ServerCallContext context)
+    {
+        var ipAddress = context.ResolveClientIpAddress(request.HasIpAddress ? request.IpAddress : null);
+
+        var command = new LoginWithOtpCommand(
+            Channel: (OtpChannel)request.Channel,
+            Identifier: request.Identifier,
+            Code: request.Code,
+            DeviceId: request.DeviceId,
+            DeviceType: (DeviceType)request.DeviceType,
+            DeviceName: request.HasDeviceName ? request.DeviceName : null,
+            AppVersion: request.HasAppVersion ? request.AppVersion : null,
+            FcmPushToken: request.HasFcmPushToken ? request.FcmPushToken : null,
+            IpAddress: ipAddress);
+
+        var result = await sender.Send(command, context.CancellationToken);
+        var tokens = result.GetValueOrThrowRpc();
+
+        return MapAuthTokens(tokens);
+    }
+
+    public override async Task<OtpActionGrpcResponse> ResetPasswordWithOtp(
+        ResetPasswordWithOtpGrpcRequest request,
+        ServerCallContext context)
+    {
+        var command = new ResetPasswordWithOtpCommand(
+            Channel: (OtpChannel)request.Channel,
+            Identifier: request.Identifier,
+            Code: request.Code,
+            NewPassword: request.NewPassword);
+
+        var result = await sender.Send(command, context.CancellationToken);
+        result.EnsureSuccess();
+
+        return new OtpActionGrpcResponse { Success = true };
+    }
+
+    [Authorize]
+    public override async Task<OtpDispatchGrpcResponse> RequestTwoFactorOtp(
+        RequestTwoFactorOtpGrpcRequest request,
+        ServerCallContext context)
+    {
+        var command = new RequestTwoFactorOtpCommand(
+            UserId: context.GetAuthenticatedUserId(),
+            Channel: (OtpChannel)request.Channel);
+
+        var result = await sender.Send(command, context.CancellationToken);
+        var dto = result.GetValueOrThrowRpc();
+
+        return MapOtpDispatch(dto);
+    }
+
+    [Authorize]
+    public override async Task<OtpActionGrpcResponse> SetTwoFactorWithOtp(
+        SetTwoFactorWithOtpGrpcRequest request,
+        ServerCallContext context)
+    {
+        var command = new SetTwoFactorWithOtpCommand(
+            UserId: context.GetAuthenticatedUserId(),
+            Code: request.Code,
+            Enable: request.Enable);
+
+        var result = await sender.Send(command, context.CancellationToken);
+        result.EnsureSuccess();
+
+        return new OtpActionGrpcResponse { Success = true };
+    }
+
+    private static OtpDispatchGrpcResponse MapOtpDispatch(OtpDispatchResultDto dto) => new()
+    {
+        ExpiresAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(dto.ExpiresAtUtc, DateTimeKind.Utc)),
+        ResendAvailableAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(dto.ResendAvailableAtUtc, DateTimeKind.Utc)),
+        RetryAfterSeconds = dto.RetryAfterSeconds
+    };
 }

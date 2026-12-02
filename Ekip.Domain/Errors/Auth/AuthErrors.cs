@@ -119,4 +119,40 @@ public static class AuthErrors
     public static readonly Error OAuthProviderUnavailable = Error.Failure(
         "AUTH.OAUTH_PROVIDER_UNAVAILABLE",
         "OAuth identity provider is temporarily unavailable.");
+
+    public static readonly Error InvalidOtpPurpose = Error.Validation(
+        "AUTH.INVALID_OTP_PURPOSE",
+        "The specified OTP purpose is invalid.");
+
+    public static readonly Error InvalidOtpChannel = Error.Validation(
+        "AUTH.INVALID_OTP_CHANNEL",
+        "The specified OTP delivery channel is invalid.");
+
+    public static readonly Error InvalidOtpCode = Error.Validation(
+        "AUTH.INVALID_OTP_CODE",
+        "OTP code format is invalid.");
+
+    public static readonly Error OtpCooldownActive = Error.Conflict(
+        "AUTH.OTP_COOLDOWN_ACTIVE",
+        "Please wait before requesting another verification code.");
+
+    public static readonly Error OtpInvalidOrExpired = Error.Unauthorized(
+        "AUTH.OTP_INVALID_OR_EXPIRED",
+        "Verification code is invalid or has expired.");
+
+    public static readonly Error OtpMaxAttemptsExceeded = Error.Unauthorized(
+        "AUTH.OTP_MAX_ATTEMPTS_EXCEEDED",
+        "Maximum verification attempts exceeded. Please request a new code.");
+
+    public static readonly Error OtpDeliveryFailed = Error.Failure(
+        "AUTH.OTP_DELIVERY_FAILED",
+        "Failed to deliver the verification code. Please try again shortly.");
+
+    public static readonly Error OtpOperationInProgress = Error.Conflict(
+        "AUTH.OTP_OPERATION_IN_PROGRESS",
+        "An OTP operation for this target is already in progress.");
+
+    public static readonly Error TwoFactorTargetMissing = Error.Validation(
+        "AUTH.TWO_FACTOR_TARGET_MISSING",
+        "Account does not have a verified contact method for the selected two-factor channel.");
 }

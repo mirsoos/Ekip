@@ -1,6 +1,6 @@
 # 📡 مستندات کامل قراردادهای gRPC، پرداخت REST و امنیت لایه API (مرجع توسعه فرانت‌اند)
 
-این مستند بر اساس ۱۸ فایل `.proto` و سرویس‌های پیاده‌سازی‌شده در `Ekip.Api` تدوین شده و مرجع مستقیم تیم فرانت‌اند (موبایل و پنل وب ادمین) برای اتصال به بک‌اند است.
+این مستند بر اساس ۱۹ فایل `.proto` و سرویس‌های پیاده‌سازی‌شده در `Ekip.Api` تدوین شده و مرجع مستقیم تیم فرانت‌اند (موبایل و پنل وب ادمین) برای اتصال به بک‌اند است.
 
 ---
 
@@ -62,6 +62,17 @@
 | `UpdateUserSocialLinks` | `[Authorize]` | `UpdateUserSocialLinksGrpcRequest` (`repeated SocialLinkGrpcDto social_links`) | `UpdateUserSocialLinksGrpcResponse` (`bool success`) |
 | `UpdateUserInterests` | `[Authorize]` | `UpdateUserInterestsGrpcRequest` (`repeated string interests`) | `UpdateUserInterestsGrpcResponse` (`bool success`) |
 | `UpdateProfileDetails` | `[Authorize]` | `UpdateProfileDetailsGrpcRequest` | `UpdateProfileDetailsGrpcResponse` (`bool success`) |
+| `LoginWithOAuth` | عمومی | `LoginWithOAuthGrpcRequest` | `LoginWithOAuthGrpcResponse` |
+| `CompleteOAuthRegistration` | عمومی | `CompleteOAuthRegistrationGrpcRequest` | `AuthTokensGrpcResponse` |
+| `LinkOAuthProvider` | `[Authorize]` | `LinkOAuthProviderGrpcRequest` (`int32 provider`, `string id_token`) | `OAuthActionGrpcResponse` (`bool success`) |
+| `UnlinkOAuthProvider` | `[Authorize]` | `UnlinkOAuthProviderGrpcRequest` (`int32 provider`) | `OAuthActionGrpcResponse` (`bool success`) |
+| `GetLinkedOAuthProviders` | `[Authorize]` | `GetLinkedOAuthProvidersGrpcRequest` (خالی) | `GetLinkedOAuthProvidersGrpcResponse` |
+| `RequestOtp` | عمومی | `RequestOtpGrpcRequest` (`int32 purpose`, `int32 channel`, `string identifier`) | `OtpDispatchGrpcResponse` |
+| `VerifyRegisterOtp` | عمومی | `VerifyRegisterOtpGrpcRequest` (`int32 channel`, `string identifier`, `string code`) | `VerifyRegisterOtpGrpcResponse` |
+| `LoginWithOtp` | عمومی | `LoginWithOtpGrpcRequest` | `AuthTokensGrpcResponse` |
+| `ResetPasswordWithOtp` | عمومی | `ResetPasswordWithOtpGrpcRequest` (`int32 channel`, `string identifier`, `string code`, `string new_password`) | `OtpActionGrpcResponse` (`bool success`) |
+| `RequestTwoFactorOtp` | `[Authorize]` | `RequestTwoFactorOtpGrpcRequest` (`int32 channel`) | `OtpDispatchGrpcResponse` |
+| `SetTwoFactorWithOtp` | `[Authorize]` | `SetTwoFactorWithOtpGrpcRequest` (`string code`, `bool enable`) | `OtpActionGrpcResponse` (`bool success`) |
 
 * **جزئیات پیام‌های کلیدی `User.proto`:**
   * `RegisterUserGrpcRequest`: `idempotency_key`, `username`, `password`, `first_name`, `last_name`, `int32 user_gender`, `birth_date` (`yyyy-MM-dd`), `optional email`, `optional phone_number`, `optional city_id`, `optional referral_code` ← خروجی: `string user_id`.
@@ -72,6 +83,15 @@
   * `UserProfileGrpcResponse`: `user_id`, `username`, `first_name`, `last_name`, `int32 user_gender`, `birth_date`, `optional city_id`, `optional avatar_asset_id`, `optional banner_asset_id`, `optional bio`, `optional job_title`, `optional int32 mbti_types`, `optional MoodWidgetGrpcDto mood_widget` (`mood_emoji`, `mood_description`, `mood_color`, `created_at_utc`), `repeated SocialLinkGrpcDto social_links` (`platform`, `url`, `optional linked_at_utc`), `repeated string interests`, `is_face_verified`, `is_national_id_verified`, `is_searchable`, `show_contacts`, `show_last_seen`, `optional last_seen_at_utc`, `int32 total_xp`, `int32 current_level`, `int32 next_level_xp`, `double public_score`, `int32 ratings_count`, `created_at_utc`.
   * `SetMoodWidgetGrpcRequest`: `optional mood_emoji`, `optional mood_description`, `optional mood_color`, `bool clear_mood`.
   * `UpdateProfileDetailsGrpcRequest`: `first_name`, `last_name`, `optional bio`, `optional job_title`, `optional city_id`, `optional int32 mbti_types`.
+  * **پیام‌های OAuth (`OAuthProvider`: `1=Google`):**
+    * `LoginWithOAuthGrpcRequest`: `int32 provider`, `string id_token`, `string device_id`, `int32 device_type`, `optional device_name`, `optional app_version`, `optional fcm_push_token`, `optional ip_address`.
+    * `LoginWithOAuthGrpcResponse`: `bool requires_registration`, `optional AuthTokensGrpcResponse tokens`, `optional string registration_token`, `optional Timestamp registration_token_expires_at_utc`, `optional string prefill_email`, `optional string prefill_first_name`, `optional string prefill_last_name`.
+    * `CompleteOAuthRegistrationGrpcRequest`: `registration_token`, `username`, `first_name`, `last_name`, `int32 user_gender`, `birth_date` (`yyyy-MM-dd`), `device_id`, `int32 device_type`, `optional phone_number`, `optional city_id`, `optional referral_code`, `optional device_name`, `optional app_version`, `optional fcm_push_token`, `optional ip_address`.
+    * `GetLinkedOAuthProvidersGrpcResponse`: `bool has_password`, `repeated LinkedOAuthProviderGrpcDto providers` (`string provider`, `optional string email`, `Timestamp linked_at_utc`).
+  * **پیام‌های OTP (`OtpPurpose`: `1=RegisterVerification, 2=Login, 3=ResetPassword, 4=TwoFactor` | `OtpChannel`: `1=Sms, 2=Email`):**
+    * `OtpDispatchGrpcResponse`: `Timestamp expires_at_utc`, `Timestamp resend_available_at_utc`, `int32 retry_after_seconds`.
+    * `VerifyRegisterOtpGrpcResponse`: `string verification_token`, `Timestamp expires_at_utc`.
+    * `LoginWithOtpGrpcRequest`: `int32 channel`, `identifier`, `code`, `device_id`, `int32 device_type`, `optional device_name`, `optional app_version`, `optional fcm_push_token`, `optional ip_address`.
 
 #### ۲.۲. `UserRelationGrpc` (`ekip.user_relation.v1` — `user_relation.proto`)
 تمامی متدها نیازمند `[Authorize]` بوده و `UserRelationActionGrpcResponse { bool success = 1; }` برمی‌گردانند:
@@ -273,3 +293,31 @@
 * `GetPopularSearchQueries` (عمومی): `GetPopularSearchQueriesGrpcRequest` (`string city_id`, `int32 limit`) ← `GetPopularSearchQueriesGrpcResponse` (`repeated PopularSearchQueryGrpcDto items` شامل `query`, `int64 search_count`).
 * `LogSearchQuery` (عمومی، اختیاری با JWT): `LogSearchQueryGrpcRequest` (`string city_id`, `string query`, `int32 results_count`) ← `LogSearchQueryGrpcResponse` (`bool success`).
 * `RefreshCityTrends` (`ModeratorOrAbove`): `RefreshCityTrendsGrpcRequest` (`string city_id`) ← `RefreshCityTrendsGrpcResponse` (`int32 generated_count`).
+
+---
+
+### ۸. سرویس مدیریت رسانه و آپلود فایل (`MediaGrpc`)
+
+#### ۸.۱. `MediaGrpc` (`ekip.media.v1` — `media.proto`)
+
+| متد RPC | دسترسی | Request | Response |
+| :--- | :--- | :--- | :--- |
+| `RequestMediaUpload` | `[Authorize]` | `RequestMediaUploadGrpcRequest` | `RequestMediaUploadGrpcResponse` |
+| `CompleteMediaUpload` | `[Authorize]` | `CompleteMediaUploadGrpcRequest` (`idempotency_key`, `media_asset_id`) | `MediaAssetGrpcDto` |
+| `GetMyMediaAssets` | `[Authorize]` | `GetMyMediaAssetsGrpcRequest` (`optional int32 usage_context`, `optional int32 moderation_status`, `optional cursor`, `optional int32 page_size`) | `GetMediaAssetsPagedGrpcResponse` |
+| `GetMediaAsset` | عمومی (اختیاری با JWT) | `GetMediaAssetGrpcRequest` (`string media_asset_id`) | `MediaAssetGrpcDto` |
+| `GetMediaReadUrl` | عمومی (اختیاری با JWT) | `GetMediaReadUrlGrpcRequest` (`string media_asset_id`) | `MediaReadUrlGrpcResponse` |
+| `GetPendingModerationMedia` | `ModeratorOrAbove` | `GetPendingModerationMediaGrpcRequest` (`optional int32 moderation_status`, `optional cursor`, `optional int32 page_size`) | `GetMediaAssetsPagedGrpcResponse` |
+| `GetMediaAssetByAdmin` | `ModeratorOrAbove` | `GetMediaAssetGrpcRequest` (`string media_asset_id`) | `MediaAssetGrpcDto` |
+| `GetMediaReadUrlByAdmin` | `ModeratorOrAbove` | `GetMediaReadUrlGrpcRequest` (`string media_asset_id`) | `MediaReadUrlGrpcResponse` |
+| `ModerateMediaByAdmin` | `ModeratorOrAbove` | `ModerateMediaByAdminGrpcRequest` (`media_asset_id`, `bool approve`, `optional reason`, `optional ip_address`) | `MediaActionGrpcResponse` (`bool success`) |
+
+* **Enumهای کلیدی رسانه:**
+  * `MediaUsageContext`: `1=EkipCover`, `2=UserAvatar`, `3=UserBanner`, `4=ChatAttachment`, `5=ChatTheme`, `6=AbuseReportEvidence`.
+  * `MediaModerationStatus`: `1=Pending`, `2=Approved`, `3=Rejected`, `4=EscalatedToAdmin`.
+* **جزئیات پیام‌های `media.proto`:**
+  * `RequestMediaUploadGrpcRequest`: `int32 usage_context`, `string content_type`, `int64 file_size_bytes`, `optional string file_name`.
+  * `RequestMediaUploadGrpcResponse`: `string media_asset_id`, `string storage_key`, `string upload_url`, `Timestamp expires_at_utc`, `map<string, string> required_headers` (هدرهای الزامی هنگام آپلود مستقیم فایل به `upload_url`).
+  * `MediaReadUrlGrpcResponse`: `string media_asset_id`, `string read_url`, `bool is_public_url`, `optional Timestamp expires_at_utc`.
+  * `MediaAssetGrpcDto`: `id`, `uploader_id`, `int32 usage_context`, `storage_key`, `int32 moderation_status`, `optional double nsfw_probability`, `optional string error`, `optional Timestamp scanned_at_utc`, `Timestamp created_at_utc`, `optional Timestamp updated_at_utc`, `optional string public_url`.
+  * `GetMediaAssetsPagedGrpcResponse`: `repeated MediaAssetGrpcDto items`, `optional string next_cursor`, `bool has_more`.

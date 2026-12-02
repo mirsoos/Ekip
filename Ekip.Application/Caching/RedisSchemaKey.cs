@@ -17,6 +17,21 @@ public static class RedisSchemaKey
     private const string TrendPrefix = "ekip:trend:";
     private const string MediaPrefix = "ekip:media:";
     private const string OAuthRegistrationPrefix = "ekip:auth:oauth_reg:";
+    private const string OtpLoginPrefix = "ekip:otp:login:";
+    private const string OtpCooldownPrefix = "ekip:otp:cooldown:";
+    private const string OtpRegVerifiedPrefix = "ekip:otp:reg_verified:";
+
+    public static string OtpLogin(string phoneOrEmail)
+        => $"{OtpLoginPrefix}{phoneOrEmail.Trim().ToLowerInvariant()}";
+
+    public static string OtpCooldown(string otpStorageKey)
+        => $"{OtpCooldownPrefix}{otpStorageKey}";
+
+    public static string OtpLock(string otpStorageKey)
+        => $"{LockPrefix}otp:{otpStorageKey}";
+
+    public static string RegisterOtpVerificationToken(string tokenHash)
+        => $"{OtpRegVerifiedPrefix}{tokenHash}";
 
     public static string OAuthRegistrationToken(string tokenHash)
         => $"{OAuthRegistrationPrefix}{tokenHash}";

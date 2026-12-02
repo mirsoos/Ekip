@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddScoped<IPendingPaymentExpirationProcessor, PendingPaymentExpirationProcessor>();
         services.AddScoped<ICityTrendCalculationProcessor, CityTrendCalculationProcessor>();
         services.AddScoped<IUserSessionIssuer, UserSessionIssuer>();
+        services.AddScoped<IOtpService, OtpService>();
         return services;
     }
 }

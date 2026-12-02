@@ -3,8 +3,10 @@ using Ekip.Infrastructure.AI;
 using Ekip.Infrastructure.Billing;
 using Ekip.Infrastructure.Caching.Redis;
 using Ekip.Infrastructure.ExternalChecks.Images;
+using Ekip.Infrastructure.Notifications;
 using Ekip.Infrastructure.Security.Jwt;
 using Ekip.Infrastructure.Security.OAuth;
+using Ekip.Infrastructure.Security.Otp;
 using Ekip.Infrastructure.Security.Password;
 using Ekip.Infrastructure.Security.ReferralCode;
 using Ekip.Infrastructure.Security.Totp;
@@ -49,6 +51,24 @@ public static class DependencyInjection
         var oauthOptions = OAuthOptions.FromConfiguration(configuration);
         services.AddSingleton(oauthOptions);
         services.AddSingleton<IOAuthTokenValidator, GoogleOAuthTokenValidator>();
+
+        var otpOptions = OtpOptions.FromConfiguration(configuration);
+        services.AddSingleton(otpOptions);
+        services.AddSingleton<IOtpCodeGenerator, CryptoOtpCodeGenerator>();
+
+        var deliveryOptions = NotificationDeliveryOptions.FromConfiguration(configuration);
+        services.AddSingleton(deliveryOptions);
+        services.AddSingleton<DeterministicOtpStore>();
+
+        if (deliveryOptions.SmsProvider == SmsProvider.SmsIr)
+            services.AddSingleton<ISmsSender, SmsIrSmsSender>();
+        else
+            services.AddSingleton<ISmsSender, DeterministicSmsSender>();
+
+        if (deliveryOptions.EmailProvider == EmailProvider.Smtp)
+            services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        else
+            services.AddSingleton<IEmailSender, DeterministicEmailSender>();
 
         var objectStorageOptions = ObjectStorageOptions.FromConfiguration(configuration);
         services.AddSingleton(objectStorageOptions);

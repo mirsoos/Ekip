@@ -170,4 +170,18 @@ public static partial class StringExtensions
         normalized = candidate;
         return true;
     }
+
+    public static bool IsNumericCode(this string? value, int minLength, int maxLength)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(minLength);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxLength, minLength);
+
+        if (string.IsNullOrWhiteSpace(value))
+            return false;
+
+        var span = value.AsSpan().Trim();
+        return span.Length >= minLength
+            && span.Length <= maxLength
+            && !span.ContainsAnyExcept(AsciiDigits);
+    }
 }

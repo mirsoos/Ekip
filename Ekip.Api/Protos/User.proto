@@ -23,6 +23,12 @@ service UserGrpc {
   rpc LinkOAuthProvider (LinkOAuthProviderGrpcRequest) returns (OAuthActionGrpcResponse);
   rpc UnlinkOAuthProvider (UnlinkOAuthProviderGrpcRequest) returns (OAuthActionGrpcResponse);
   rpc GetLinkedOAuthProviders (GetLinkedOAuthProvidersGrpcRequest) returns (GetLinkedOAuthProvidersGrpcResponse);
+  rpc RequestOtp (RequestOtpGrpcRequest) returns (OtpDispatchGrpcResponse);
+  rpc VerifyRegisterOtp (VerifyRegisterOtpGrpcRequest) returns (VerifyRegisterOtpGrpcResponse);
+  rpc LoginWithOtp (LoginWithOtpGrpcRequest) returns (AuthTokensGrpcResponse);
+  rpc ResetPasswordWithOtp (ResetPasswordWithOtpGrpcRequest) returns (OtpActionGrpcResponse);
+  rpc RequestTwoFactorOtp (RequestTwoFactorOtpGrpcRequest) returns (OtpDispatchGrpcResponse);
+  rpc SetTwoFactorWithOtp (SetTwoFactorWithOtpGrpcRequest) returns (OtpActionGrpcResponse);
 }
 
 message LoginGrpcRequest {
@@ -259,4 +265,59 @@ message LinkedOAuthProviderGrpcDto {
 message GetLinkedOAuthProvidersGrpcResponse {
   bool has_password = 1;
   repeated LinkedOAuthProviderGrpcDto providers = 2;
+}
+
+message RequestOtpGrpcRequest {
+  int32 purpose = 1;
+  int32 channel = 2;
+  string identifier = 3;
+}
+
+message OtpDispatchGrpcResponse {
+  google.protobuf.Timestamp expires_at_utc = 1;
+  google.protobuf.Timestamp resend_available_at_utc = 2;
+  int32 retry_after_seconds = 3;
+}
+
+message VerifyRegisterOtpGrpcRequest {
+  int32 channel = 1;
+  string identifier = 2;
+  string code = 3;
+}
+
+message VerifyRegisterOtpGrpcResponse {
+  string verification_token = 1;
+  google.protobuf.Timestamp expires_at_utc = 2;
+}
+
+message LoginWithOtpGrpcRequest {
+  int32 channel = 1;
+  string identifier = 2;
+  string code = 3;
+  string device_id = 4;
+  int32 device_type = 5;
+  optional string device_name = 6;
+  optional string app_version = 7;
+  optional string fcm_push_token = 8;
+  optional string ip_address = 9;
+}
+
+message ResetPasswordWithOtpGrpcRequest {
+  int32 channel = 1;
+  string identifier = 2;
+  string code = 3;
+  string new_password = 4;
+}
+
+message RequestTwoFactorOtpGrpcRequest {
+  int32 channel = 1;
+}
+
+message SetTwoFactorWithOtpGrpcRequest {
+  string code = 1;
+  bool enable = 2;
+}
+
+message OtpActionGrpcResponse {
+  bool success = 1;
 }
