@@ -1,14 +1,15 @@
-﻿using System.Globalization;
-using Ekip.Api.Grpc.Ekip;
+﻿using Ekip.Api.Grpc.Ekip;
 using Ekip.Application.Features.Ekip.Commands.CheckInEkipMember;
 using Ekip.Application.Features.Ekip.Commands.CreateEkip;
 using Ekip.Application.Features.Ekip.Queries.GetEkipDetails;
 using Ekip.Application.Features.Ekip.Queries.GetEkipFeed;
+using Ekip.Application.Features.Ekip.Queries.GetUserEkips;
 using Ekip.Domain.Enums.Ekip;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
+using System.Globalization;
 
 namespace Ekip.Api.gRPC.Services;
 
@@ -304,6 +305,83 @@ public sealed class EkipGrpcService(ISender sender) : EkipGrpc.EkipGrpcBase
 
             grpcItem.Tags.AddRange(item.Tags);
 
+            response.Items.Add(grpcItem);
+        }
+
+        return response;
+    }
+
+    public override async Task<GetUserEkipsGrpcResponse> GetUserEkips(
+        GetUserEkipsGrpcRequest request,
+        ServerCallContext context)
+    {
+        var targetUserId = Guid.TryParse(request.TargetUserId, out var parsedTargetId)
+            ? parsedTargetId
+            : Guid.Empty;
+
+        var query = new GetUserEkipsQuery(
+            TargetUserId: targetUserId,
+            ViewerUserId: context.TryGetAuthenticatedUserId(),
+            RoleFilter: request.HasRoleFilter ? (EkipRole)request.RoleFilter : null,
+            LifecycleStatusFilter: request.HasLifecycleStatusFilter
+                ? (EkipLifecycleStatus)request.LifecycleStatusFilter
+                : null,
+            Cursor: request.HasCursor ? request.Cursor : null,
+            PageSize: request.HasPageSize ? request.PageSize : 20);
+
+        var result = await sender.Send(query, context.CancellationToken);
+        var paged = result.GetValueOrThrowRpc();
+
+        var response = new GetUserEkipsGrpcResponse
+        {
+            HasMore = paged.HasMore
+        };
+
+        if (paged.NextCursor is not null)
+            response.NextCursor = paged.NextCursor;
+
+        foreach (var item in paged.Items)
+        {
+            var grpcItem = new UserEkipItemGrpcDto
+            {
+                MembershipId = item.MembershipId.ToString("D"),
+                EkipId = item.EkipId.ToString("D"),
+                CreatorId = item.CreatorId.ToString("D"),
+                CreatorUsername = item.CreatorUsername,
+                Title = item.Title,
+                Category = (int)item.Category,
+                SubCategory = item.SubCategory,
+                CityId = item.CityId.ToString("D"),
+                LocationName = item.LocationName,
+                IsDetailsPrivate = item.IsDetailsPrivate,
+                PublicLatitude = item.PublicLatitude,
+                PublicLongitude = item.PublicLongitude,
+                HostComposition = (int)item.HostComposition,
+                MinMembers = item.MinMembers,
+                ApprovedMembersCount = item.ApprovedMembersCount,
+                DurationHours = item.DurationHours,
+                EventDateTimeUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(item.EventDateTimeUtc, DateTimeKind.Utc)),
+                JoinDeadlineUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(item.JoinDeadlineUtc, DateTimeKind.Utc)),
+                LifecycleStatus = (int)item.LifecycleStatus,
+                ModerationStatus = (int)item.ModerationStatus,
+                MemberRole = (int)item.MemberRole,
+                AttendanceStatus = (int)item.AttendanceStatus,
+                JoinedAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(item.JoinedAtUtc, DateTimeKind.Utc))
+            };
+
+            if (item.CreatorAvatarAssetId.HasValue)
+                grpcItem.CreatorAvatarAssetId = item.CreatorAvatarAssetId.Value.ToString("D");
+
+            if (item.MaxMembers.HasValue)
+                grpcItem.MaxMembers = item.MaxMembers.Value;
+
+            if (item.EstimatedCost.HasValue)
+                grpcItem.EstimatedCost = (double)item.EstimatedCost.Value;
+
+            if (item.CoverMediaAssetId.HasValue)
+                grpcItem.CoverMediaAssetId = item.CoverMediaAssetId.Value.ToString("D");
+
+            grpcItem.Tags.AddRange(item.Tags);
             response.Items.Add(grpcItem);
         }
 

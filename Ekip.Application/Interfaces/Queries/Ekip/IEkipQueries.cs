@@ -21,4 +21,13 @@ public interface IEkipQueries
         string? cursor,
         int pageSize,
         CancellationToken cancellationToken = default);
+
+    Task<CursorPagedResult<UserEkipItemDto>> GetUserEkipsAsync(
+        Guid targetUserId,
+        Guid? viewerUserId,
+        EkipRole? roleFilter,
+        EkipLifecycleStatus? lifecycleStatusFilter,
+        string? cursor,
+        int pageSize,
+        CancellationToken cancellationToken = default);
 }

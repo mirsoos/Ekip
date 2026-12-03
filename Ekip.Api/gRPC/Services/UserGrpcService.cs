@@ -16,6 +16,7 @@ using Ekip.Application.Features.User.Commands.SetMoodWidget;
 using Ekip.Application.Features.User.Commands.SetTwoFactorWithOtp;
 using Ekip.Application.Features.User.Commands.UnlinkOAuthProvider;
 using Ekip.Application.Features.User.Commands.UpdateProfileDetails;
+using Ekip.Application.Features.User.Commands.UpdateProfileMedia;
 using Ekip.Application.Features.User.Commands.UpdateUserInterests;
 using Ekip.Application.Features.User.Commands.UpdateUserSocialLinks;
 using Ekip.Application.Features.User.Commands.VerifyRegisterOtp;
@@ -659,4 +660,30 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
         ResendAvailableAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(dto.ResendAvailableAtUtc, DateTimeKind.Utc)),
         RetryAfterSeconds = dto.RetryAfterSeconds
     };
+
+    [Authorize]
+    public override async Task<UpdateProfileMediaGrpcResponse> UpdateProfileMedia(
+        UpdateProfileMediaGrpcRequest request,
+        ServerCallContext context)
+    {
+        var command = new UpdateProfileMediaCommand(
+            UserId: context.GetAuthenticatedUserId(),
+            AvatarAssetId: ParseOptionalGuid(request.HasAvatarAssetId, request.AvatarAssetId),
+            BannerAssetId: ParseOptionalGuid(request.HasBannerAssetId, request.BannerAssetId),
+            ClearAvatar: request.ClearAvatar,
+            ClearBanner: request.ClearBanner);
+
+        var result = await sender.Send(command, context.CancellationToken);
+        result.EnsureSuccess();
+
+        return new UpdateProfileMediaGrpcResponse { Success = true };
+    }
+
+    private static Guid? ParseOptionalGuid(bool hasValue, string? raw)
+    {
+        if (!hasValue || string.IsNullOrWhiteSpace(raw))
+            return null;
+
+        return Guid.TryParse(raw, out var parsed) ? parsed : Guid.Empty;
+    }
 }

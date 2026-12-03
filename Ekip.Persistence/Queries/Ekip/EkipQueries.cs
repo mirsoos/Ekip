@@ -1,11 +1,12 @@
-﻿using System.Text.Json;
-using Dapper;
+﻿using Dapper;
 using Ekip.Application.Contracts;
 using Ekip.Application.DTOs.Ekip;
 using Ekip.Application.Helpers;
 using Ekip.Application.Interfaces;
 using Ekip.Application.Interfaces.Queries.Ekip;
 using Ekip.Domain.Enums.Ekip;
+using System.Text;
+using System.Text.Json;
 
 namespace Ekip.Persistence.Queries.Ekip;
 
@@ -246,6 +247,176 @@ internal sealed class EkipQueries(ISqlConnectionFactory connectionFactory) : IEk
         SpatialFeedCtePrefix + "\n      AND e.category = @Category" + SpatialFeedSelectSuffix +
         "\nWHERE (distance_meters, id) > (@CursorDistanceMeters, @CursorId)" +
         SpatialFeedOrderLimitClause;
+
+
+    private const string UserEkipsSelectPrefix = """
+        SELECT
+            m.id AS MembershipId,
+            e.id AS EkipId,
+            e.creator_id AS CreatorId,
+            u.username AS CreatorUsername,
+            p.avatar_asset_id AS CreatorAvatarAssetId,
+            e.title AS Title,
+            e.category AS Category,
+            e.sub_category AS SubCategory,
+            e.city_id AS CityId,
+            e.location_name AS LocationName,
+            e.is_details_private AS IsDetailsPrivate,
+            ST_Y(e.public_map_point::geometry) AS PublicLatitude,
+            ST_X(e.public_map_point::geometry) AS PublicLongitude,
+            e.host_composition AS HostComposition,
+            e.min_members AS MinMembers,
+            e.max_members AS MaxMembers,
+            e.approved_members_count AS ApprovedMembersCount,
+            e.duration_hours AS DurationHours,
+            e.estimated_cost AS EstimatedCost,
+            e.event_date_time_utc AS EventDateTimeUtc,
+            e.join_deadline_utc AS JoinDeadlineUtc,
+            e.lifecycle_status AS LifecycleStatus,
+            e.moderation_status AS ModerationStatus,
+            m.role AS MemberRole,
+            m.attendance_status AS AttendanceStatus,
+            e.tags AS Tags,
+            e.media_asset_ids AS MediaAssetIds,
+            m.created_at_utc AS JoinedAtUtc
+        FROM ekip_member m
+        INNER JOIN ekip e ON e.id = m.ekip_id
+        INNER JOIN user_account u ON u.id = e.creator_id
+        INNER JOIN user_profile p ON p.user_id = e.creator_id
+        """;
+
+    public async Task<CursorPagedResult<UserEkipItemDto>> GetUserEkipsAsync(
+        Guid targetUserId,
+        Guid? viewerUserId,
+        EkipRole? roleFilter,
+        EkipLifecycleStatus? lifecycleStatusFilter,
+        string? cursor,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        if (!CursorCodec.TryDecodeId(cursor, out var cursorId))
+            return CursorPagedResult<UserEkipItemDto>.Empty;
+
+        var isOwnerViewing = viewerUserId.HasValue && viewerUserId.Value == targetUserId;
+
+        var conditions = new List<string>(7)
+        {
+            "m.user_id = @TargetUserId",
+            "m.membership_status = @ActiveMembershipStatus",
+            "e.is_deleted = FALSE"
+        };
+
+        var parameters = new DynamicParameters();
+        parameters.Add("TargetUserId", targetUserId);
+        parameters.Add("ActiveMembershipStatus", (int)EkipMembershipStatus.Active);
+        parameters.Add("FetchLimit", pageSize + 1);
+
+        if (!isOwnerViewing)
+        {
+            conditions.Add("e.moderation_status = @ApprovedModerationStatus");
+            conditions.Add("e.lifecycle_status <> @WaitingHostCompanionsStatus");
+            parameters.Add("ApprovedModerationStatus", (int)EkipModerationStatus.Approved);
+            parameters.Add("WaitingHostCompanionsStatus", (int)EkipLifecycleStatus.WaitingHostCompanions);
+        }
+
+        if (roleFilter.HasValue)
+        {
+            conditions.Add("m.role = @RoleFilter");
+            parameters.Add("RoleFilter", (int)roleFilter.Value);
+        }
+
+        if (lifecycleStatusFilter.HasValue)
+        {
+            conditions.Add("e.lifecycle_status = @LifecycleStatusFilter");
+            parameters.Add("LifecycleStatusFilter", (int)lifecycleStatusFilter.Value);
+        }
+
+        if (cursorId.HasValue)
+        {
+            conditions.Add("m.id < @CursorId");
+            parameters.Add("CursorId", cursorId.Value);
+        }
+
+        var sqlBuilder = new StringBuilder(UserEkipsSelectPrefix);
+        sqlBuilder.Append("\nWHERE ");
+        sqlBuilder.Append(string.Join("\n  AND ", conditions));
+        sqlBuilder.Append("\nORDER BY m.id DESC\nLIMIT @FetchLimit;");
+
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
+
+        var command = new CommandDefinition(
+            sqlBuilder.ToString(),
+            parameters,
+            cancellationToken: cancellationToken);
+
+        var rows = await connection.QueryAsync<UserEkipRow>(command);
+        var items = rows.Select(r => new UserEkipItemDto(
+            r.MembershipId,
+            r.EkipId,
+            r.CreatorId,
+            r.CreatorUsername,
+            r.CreatorAvatarAssetId,
+            r.Title,
+            (EkipCategory)r.Category,
+            r.SubCategory,
+            r.CityId,
+            r.LocationName,
+            r.IsDetailsPrivate,
+            r.PublicLatitude,
+            r.PublicLongitude,
+            (EkipComposition)r.HostComposition,
+            r.MinMembers,
+            r.MaxMembers,
+            r.ApprovedMembersCount,
+            r.DurationHours,
+            r.EstimatedCost,
+            r.EventDateTimeUtc,
+            r.JoinDeadlineUtc,
+            (EkipLifecycleStatus)r.LifecycleStatus,
+            (EkipModerationStatus)r.ModerationStatus,
+            (EkipRole)r.MemberRole,
+            (AttendanceStatus)r.AttendanceStatus,
+            r.Tags ?? [],
+            r.MediaAssetIds is { Length: > 0 } ? r.MediaAssetIds[0] : null,
+            r.JoinedAtUtc)).ToList();
+
+        return CursorPagedResult<UserEkipItemDto>.Create(
+            items,
+            pageSize,
+            item => CursorCodec.EncodeId(item.MembershipId));
+    }
+
+    private sealed class UserEkipRow
+    {
+        public Guid MembershipId { get; init; }
+        public Guid EkipId { get; init; }
+        public Guid CreatorId { get; init; }
+        public string CreatorUsername { get; init; } = null!;
+        public Guid? CreatorAvatarAssetId { get; init; }
+        public string Title { get; init; } = null!;
+        public int Category { get; init; }
+        public string SubCategory { get; init; } = null!;
+        public Guid CityId { get; init; }
+        public string LocationName { get; init; } = null!;
+        public bool IsDetailsPrivate { get; init; }
+        public double PublicLatitude { get; init; }
+        public double PublicLongitude { get; init; }
+        public int HostComposition { get; init; }
+        public int MinMembers { get; init; }
+        public int? MaxMembers { get; init; }
+        public int ApprovedMembersCount { get; init; }
+        public double DurationHours { get; init; }
+        public decimal? EstimatedCost { get; init; }
+        public DateTime EventDateTimeUtc { get; init; }
+        public DateTime JoinDeadlineUtc { get; init; }
+        public int LifecycleStatus { get; init; }
+        public int ModerationStatus { get; init; }
+        public int MemberRole { get; init; }
+        public int AttendanceStatus { get; init; }
+        public string[]? Tags { get; init; }
+        public Guid[]? MediaAssetIds { get; init; }
+        public DateTime JoinedAtUtc { get; init; }
+    }
 
     public async Task<EkipDetailsDto?> GetDetailsByIdAsync(
         Guid ekipId,

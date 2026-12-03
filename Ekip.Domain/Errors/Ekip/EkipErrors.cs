@@ -267,4 +267,12 @@ public static class EkipErrors
     public static readonly Error InvalidSpatialQuery = Error.Validation(
         "EKIP.INVALID_SPATIAL_QUERY",
         "ViewerLatitude, ViewerLongitude, and RadiusMeters must all be provided together for spatial search.");
+
+    public static readonly Error InvalidMemberRole = Error.Validation(
+        "EKIP.INVALID_MEMBER_ROLE",
+        "The specified ekip member role filter is invalid.");
+
+    public static readonly Error InvalidLifecycleStatus = Error.Validation(
+        "EKIP.INVALID_LIFECYCLE_STATUS",
+        "The specified ekip lifecycle status filter is invalid.");
 }

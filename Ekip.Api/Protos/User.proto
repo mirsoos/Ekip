@@ -29,6 +29,7 @@ service UserGrpc {
   rpc ResetPasswordWithOtp (ResetPasswordWithOtpGrpcRequest) returns (OtpActionGrpcResponse);
   rpc RequestTwoFactorOtp (RequestTwoFactorOtpGrpcRequest) returns (OtpDispatchGrpcResponse);
   rpc SetTwoFactorWithOtp (SetTwoFactorWithOtpGrpcRequest) returns (OtpActionGrpcResponse);
+  rpc UpdateProfileMedia (UpdateProfileMediaGrpcRequest) returns (UpdateProfileMediaGrpcResponse);
 }
 
 message LoginGrpcRequest {
@@ -319,5 +320,16 @@ message SetTwoFactorWithOtpGrpcRequest {
 }
 
 message OtpActionGrpcResponse {
+  bool success = 1;
+}
+
+message UpdateProfileMediaGrpcRequest {
+  optional string avatar_asset_id = 1;
+  optional string banner_asset_id = 2;
+  bool clear_avatar = 3;
+  bool clear_banner = 4;
+}
+
+message UpdateProfileMediaGrpcResponse {
   bool success = 1;
 }

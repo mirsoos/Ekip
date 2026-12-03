@@ -11,6 +11,7 @@ service EkipGrpc {
   rpc CheckInMember (CheckInMemberGrpcRequest) returns (CheckInMemberGrpcResponse);
   rpc GetEkipDetails (GetEkipDetailsGrpcRequest) returns (EkipDetailsGrpcResponse);
   rpc GetEkipFeed (GetEkipFeedGrpcRequest) returns (GetEkipFeedGrpcResponse);
+  rpc GetUserEkips (GetUserEkipsGrpcRequest) returns (GetUserEkipsGrpcResponse);
 }
 
 message CreateEkipGrpcRequest {
@@ -154,6 +155,51 @@ message EkipFeedItemGrpcDto {
 
 message GetEkipFeedGrpcResponse {
   repeated EkipFeedItemGrpcDto items = 1;
+  optional string next_cursor = 2;
+  bool has_more = 3;
+}
+
+message GetUserEkipsGrpcRequest {
+  string target_user_id = 1;
+  optional int32 role_filter = 2;
+  optional int32 lifecycle_status_filter = 3;
+  optional string cursor = 4;
+  optional int32 page_size = 5;
+}
+
+message UserEkipItemGrpcDto {
+  string membership_id = 1;
+  string ekip_id = 2;
+  string creator_id = 3;
+  string creator_username = 4;
+  optional string creator_avatar_asset_id = 5;
+  string title = 6;
+  int32 category = 7;
+  string sub_category = 8;
+  string city_id = 9;
+  string location_name = 10;
+  bool is_details_private = 11;
+  double public_latitude = 12;
+  double public_longitude = 13;
+  int32 host_composition = 14;
+  int32 min_members = 15;
+  optional int32 max_members = 16;
+  int32 approved_members_count = 17;
+  double duration_hours = 18;
+  optional double estimated_cost = 19;
+  google.protobuf.Timestamp event_date_time_utc = 20;
+  google.protobuf.Timestamp join_deadline_utc = 21;
+  int32 lifecycle_status = 22;
+  int32 moderation_status = 23;
+  int32 member_role = 24;
+  int32 attendance_status = 25;
+  repeated string tags = 26;
+  optional string cover_media_asset_id = 27;
+  google.protobuf.Timestamp joined_at_utc = 28;
+}
+
+message GetUserEkipsGrpcResponse {
+  repeated UserEkipItemGrpcDto items = 1;
   optional string next_cursor = 2;
   bool has_more = 3;
 }
