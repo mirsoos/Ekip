@@ -8,7 +8,11 @@ public sealed class GetUserProfileQueryValidator : AbstractValidator<GetUserProf
 {
     public GetUserProfileQueryValidator()
     {
-        RuleFor(x => x.UserId)
+        RuleFor(x => x.ViewerUserId)
+            .NotEmpty()
+            .WithError(UserErrors.InvalidUserId);
+
+        RuleFor(x => x.TargetUserId)
             .NotEmpty()
             .WithError(UserErrors.InvalidUserId);
     }

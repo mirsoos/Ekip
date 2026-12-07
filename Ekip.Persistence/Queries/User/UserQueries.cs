@@ -1,6 +1,8 @@
 ﻿using System.Text.Json;
 using Dapper;
+using Ekip.Application.Contracts;
 using Ekip.Application.DTOs.User;
+using Ekip.Application.Helpers;
 using Ekip.Application.Interfaces;
 using Ekip.Application.Interfaces.Queries.User;
 using Ekip.Domain.Enums.User;
@@ -148,6 +150,261 @@ internal sealed class UserQueries(ISqlConnectionFactory connectionFactory) : IUs
             row.PublicScore,
             row.RatingsCount,
             row.CreatedAtUtc);
+    }
+
+    private const string GetRelationStatusSql = """
+        SELECT
+            requester_id AS RequesterId,
+            receiver_id AS ReceiverId,
+            status AS Status
+        FROM user_relation
+        WHERE (requester_id = @ViewerUserId AND receiver_id = @TargetUserId)
+           OR (requester_id = @TargetUserId AND receiver_id = @ViewerUserId)
+        LIMIT 1;
+        """;
+
+    public async Task<ViewerRelationStatus> GetRelationStatusAsync(
+        Guid viewerUserId,
+        Guid targetUserId,
+        CancellationToken cancellationToken = default)
+    {
+        if (viewerUserId == targetUserId)
+            return ViewerRelationStatus.Self;
+
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
+
+        var command = new CommandDefinition(
+            GetRelationStatusSql,
+            new { ViewerUserId = viewerUserId, TargetUserId = targetUserId },
+            cancellationToken: cancellationToken);
+
+        var row = await connection.QuerySingleOrDefaultAsync<RelationStatusRow>(command);
+        if (row is null)
+            return ViewerRelationStatus.None;
+
+        var isViewerRequester = row.RequesterId == viewerUserId;
+        return (UserRelationStatus)row.Status switch
+        {
+            UserRelationStatus.Accepted => ViewerRelationStatus.Friends,
+            UserRelationStatus.Pending => isViewerRequester
+                ? ViewerRelationStatus.PendingOutgoing
+                : ViewerRelationStatus.PendingIncoming,
+            UserRelationStatus.Blocked => isViewerRequester
+                ? ViewerRelationStatus.BlockedByMe
+                : ViewerRelationStatus.BlockedByTarget,
+            _ => ViewerRelationStatus.None
+        };
+    }
+
+    private const string GetUserFriendsSql = """
+        SELECT
+            r.id AS RelationId,
+            u.id AS UserId,
+            u.username AS Username,
+            p.first_name AS FirstName,
+            p.last_name AS LastName,
+            p.avatar_asset_id AS AvatarAssetId,
+            u.is_face_verified AS IsFaceVerified,
+            u.is_national_id_verified AS IsNationalIdVerified,
+            COALESCE(r.updated_at_utc, r.created_at_utc) AS EventAtUtc
+        FROM user_relation r
+        INNER JOIN user_account u
+            ON u.id = CASE
+                WHEN r.requester_id = @TargetUserId THEN r.receiver_id
+                ELSE r.requester_id
+            END
+        INNER JOIN user_profile p ON p.user_id = u.id
+        WHERE (r.requester_id = @TargetUserId OR r.receiver_id = @TargetUserId)
+          AND r.status = @AcceptedStatus
+          AND u.is_deleted = false
+          AND (CAST(@SearchPattern AS text) IS NULL OR (
+                u.username ILIKE CAST(@SearchPattern AS text)
+                OR p.first_name ILIKE CAST(@SearchPattern AS text)
+                OR p.last_name ILIKE CAST(@SearchPattern AS text)
+              ))
+          AND (CAST(@CursorTimestamp AS timestamptz) IS NULL OR (
+                COALESCE(r.updated_at_utc, r.created_at_utc) < CAST(@CursorTimestamp AS timestamptz)
+                OR (COALESCE(r.updated_at_utc, r.created_at_utc) = CAST(@CursorTimestamp AS timestamptz) AND r.id < CAST(@CursorId AS uuid))
+              ))
+        ORDER BY COALESCE(r.updated_at_utc, r.created_at_utc) DESC, r.id DESC
+        LIMIT @FetchLimit;
+        """;
+
+    private const string GetPendingIncomingRequestsSql = """
+        SELECT
+            r.id AS RelationId,
+            u.id AS UserId,
+            u.username AS Username,
+            p.first_name AS FirstName,
+            p.last_name AS LastName,
+            p.avatar_asset_id AS AvatarAssetId,
+            u.is_face_verified AS IsFaceVerified,
+            u.is_national_id_verified AS IsNationalIdVerified,
+            COALESCE(r.updated_at_utc, r.created_at_utc) AS EventAtUtc
+        FROM user_relation r
+        INNER JOIN user_account u ON u.id = r.requester_id
+        INNER JOIN user_profile p ON p.user_id = u.id
+        WHERE r.receiver_id = @UserId
+          AND r.status = @PendingStatus
+          AND u.is_deleted = false
+          AND (CAST(@CursorTimestamp AS timestamptz) IS NULL OR (
+                COALESCE(r.updated_at_utc, r.created_at_utc) < CAST(@CursorTimestamp AS timestamptz)
+                OR (COALESCE(r.updated_at_utc, r.created_at_utc) = CAST(@CursorTimestamp AS timestamptz) AND r.id < CAST(@CursorId AS uuid))
+              ))
+        ORDER BY COALESCE(r.updated_at_utc, r.created_at_utc) DESC, r.id DESC
+        LIMIT @FetchLimit;
+        """;
+
+    private const string GetPendingOutgoingRequestsSql = """
+        SELECT
+            r.id AS RelationId,
+            u.id AS UserId,
+            u.username AS Username,
+            p.first_name AS FirstName,
+            p.last_name AS LastName,
+            p.avatar_asset_id AS AvatarAssetId,
+            u.is_face_verified AS IsFaceVerified,
+            u.is_national_id_verified AS IsNationalIdVerified,
+            COALESCE(r.updated_at_utc, r.created_at_utc) AS EventAtUtc
+        FROM user_relation r
+        INNER JOIN user_account u ON u.id = r.receiver_id
+        INNER JOIN user_profile p ON p.user_id = u.id
+        WHERE r.requester_id = @UserId
+          AND r.status = @PendingStatus
+          AND u.is_deleted = false
+          AND (CAST(@CursorTimestamp AS timestamptz) IS NULL OR (
+                COALESCE(r.updated_at_utc, r.created_at_utc) < CAST(@CursorTimestamp AS timestamptz)
+                OR (COALESCE(r.updated_at_utc, r.created_at_utc) = CAST(@CursorTimestamp AS timestamptz) AND r.id < CAST(@CursorId AS uuid))
+              ))
+        ORDER BY COALESCE(r.updated_at_utc, r.created_at_utc) DESC, r.id DESC
+        LIMIT @FetchLimit;
+        """;
+
+    public async Task<CursorPagedResult<FriendListItemDto>> GetUserFriendsAsync(
+        Guid targetUserId,
+        string? search,
+        string? cursor,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        if (!CursorCodec.TryDecodeComposite<RelationCursor>(cursor, out var decodedCursor))
+            return CursorPagedResult<FriendListItemDto>.Empty;
+
+        var normalizedSearch = string.IsNullOrWhiteSpace(search)
+            ? null
+            : $"%{EscapeLikePattern(search.Trim())}%";
+
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
+
+        var command = new CommandDefinition(
+            GetUserFriendsSql,
+            new
+            {
+                TargetUserId = targetUserId,
+                AcceptedStatus = (int)UserRelationStatus.Accepted,
+                SearchPattern = normalizedSearch,
+                CursorTimestamp = decodedCursor?.TimestampUtc,
+                CursorId = decodedCursor?.Id,
+                FetchLimit = pageSize + 1
+            },
+            cancellationToken: cancellationToken);
+
+        var rows = await connection.QueryAsync<UserRelationListRow>(command);
+
+        var items = rows
+            .Select(r => new FriendListItemDto(
+                r.RelationId,
+                r.UserId,
+                r.Username,
+                r.FirstName,
+                r.LastName,
+                r.AvatarAssetId,
+                r.IsFaceVerified,
+                r.IsNationalIdVerified,
+                r.EventAtUtc))
+            .ToList();
+
+        return CursorPagedResult<FriendListItemDto>.Create(
+            items,
+            pageSize,
+            item => CursorCodec.EncodeComposite(new RelationCursor(item.FriendsSinceUtc, item.RelationId)));
+    }
+
+    public async Task<CursorPagedResult<FriendRequestItemDto>> GetPendingFriendRequestsAsync(
+        Guid userId,
+        FriendRequestDirection direction,
+        string? cursor,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        if (!CursorCodec.TryDecodeComposite<RelationCursor>(cursor, out var decodedCursor))
+            return CursorPagedResult<FriendRequestItemDto>.Empty;
+
+        var sql = direction == FriendRequestDirection.Outgoing
+            ? GetPendingOutgoingRequestsSql
+            : GetPendingIncomingRequestsSql;
+
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
+
+        var command = new CommandDefinition(
+            sql,
+            new
+            {
+                UserId = userId,
+                PendingStatus = (int)UserRelationStatus.Pending,
+                CursorTimestamp = decodedCursor?.TimestampUtc,
+                CursorId = decodedCursor?.Id,
+                FetchLimit = pageSize + 1
+            },
+            cancellationToken: cancellationToken);
+
+        var rows = await connection.QueryAsync<UserRelationListRow>(command);
+
+        var items = rows
+            .Select(r => new FriendRequestItemDto(
+                r.RelationId,
+                r.UserId,
+                r.Username,
+                r.FirstName,
+                r.LastName,
+                r.AvatarAssetId,
+                r.IsFaceVerified,
+                r.IsNationalIdVerified,
+                r.EventAtUtc))
+            .ToList();
+
+        return CursorPagedResult<FriendRequestItemDto>.Create(
+            items,
+            pageSize,
+            item => CursorCodec.EncodeComposite(new RelationCursor(item.RequestedAtUtc, item.RelationId)));
+    }
+
+    private static string EscapeLikePattern(string value) =>
+        value
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
+
+    private readonly record struct RelationCursor(DateTime TimestampUtc, Guid Id);
+
+    private sealed class UserRelationListRow
+    {
+        public Guid RelationId { get; init; }
+        public Guid UserId { get; init; }
+        public string Username { get; init; } = null!;
+        public string FirstName { get; init; } = null!;
+        public string LastName { get; init; } = null!;
+        public Guid? AvatarAssetId { get; init; }
+        public bool IsFaceVerified { get; init; }
+        public bool IsNationalIdVerified { get; init; }
+        public DateTime EventAtUtc { get; init; }
+    }
+
+    private sealed class RelationStatusRow
+    {
+        public Guid RequesterId { get; init; }
+        public Guid ReceiverId { get; init; }
+        public int Status { get; init; }
     }
 
     private sealed class UserProfileRow

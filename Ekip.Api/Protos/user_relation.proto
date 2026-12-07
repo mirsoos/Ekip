@@ -1,5 +1,7 @@
 syntax = "proto3";
 
+import "google/protobuf/timestamp.proto";
+
 option csharp_namespace = "Ekip.Api.Grpc.UserRelation";
 
 package ekip.user_relation.v1;
@@ -10,6 +12,8 @@ service UserRelationGrpc {
   rpc UnfollowUser (UnfollowUserGrpcRequest) returns (UserRelationActionGrpcResponse);
   rpc BlockUser (BlockUserGrpcRequest) returns (UserRelationActionGrpcResponse);
   rpc UnblockUser (UnblockUserGrpcRequest) returns (UserRelationActionGrpcResponse);
+  rpc GetUserFriends (GetUserFriendsGrpcRequest) returns (GetUserFriendsGrpcResponse);
+  rpc GetPendingFriendRequests (GetPendingFriendRequestsGrpcRequest) returns (GetPendingFriendRequestsGrpcResponse);
 }
 
 message SendFriendRequestGrpcRequest {
@@ -35,4 +39,57 @@ message UnblockUserGrpcRequest {
 
 message UserRelationActionGrpcResponse {
   bool success = 1;
+}
+
+enum FriendRequestDirectionGrpc {
+  FRIEND_REQUEST_DIRECTION_GRPC_UNSPECIFIED = 0;
+  FRIEND_REQUEST_DIRECTION_GRPC_INCOMING = 1;
+  FRIEND_REQUEST_DIRECTION_GRPC_OUTGOING = 2;
+}
+
+message GetUserFriendsGrpcRequest {
+  string target_user_id = 1;
+  optional string search = 2;
+  optional string cursor = 3;
+  int32 page_size = 4;
+}
+
+message FriendListItemGrpcDto {
+  string relation_id = 1;
+  string user_id = 2;
+  string username = 3;
+  string first_name = 4;
+  string last_name = 5;
+  optional string avatar_asset_id = 6;
+  bool is_face_verified = 7;
+  bool is_national_id_verified = 8;
+  google.protobuf.Timestamp friends_since_utc = 9;
+}
+
+message GetUserFriendsGrpcResponse {
+  repeated FriendListItemGrpcDto items = 1;
+  optional string next_cursor = 2;
+}
+
+message GetPendingFriendRequestsGrpcRequest {
+  FriendRequestDirectionGrpc direction = 1;
+  optional string cursor = 2;
+  int32 page_size = 3;
+}
+
+message FriendRequestItemGrpcDto {
+  string relation_id = 1;
+  string user_id = 2;
+  string username = 3;
+  string first_name = 4;
+  string last_name = 5;
+  optional string avatar_asset_id = 6;
+  bool is_face_verified = 7;
+  bool is_national_id_verified = 8;
+  google.protobuf.Timestamp requested_at_utc = 9;
+}
+
+message GetPendingFriendRequestsGrpcResponse {
+  repeated FriendRequestItemGrpcDto items = 1;
+  optional string next_cursor = 2;
 }

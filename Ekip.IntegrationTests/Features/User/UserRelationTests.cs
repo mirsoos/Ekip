@@ -1,5 +1,7 @@
 ﻿using Ekip.Api.Grpc.User;
 using Ekip.Api.Grpc.UserRelation;
+using Ekip.Application.Caching;
+using Ekip.Application.Interfaces;
 using Ekip.Domain.Entities.User;
 using Ekip.Domain.Enums.User;
 using Ekip.IntegrationTests.Infrastructure;
@@ -200,5 +202,193 @@ public sealed class UserRelationTests(IntegrationTestWebAppFactory factory)
 
             Assert.Single(rows);
         }
+    }
+
+    [Fact]
+    public async Task GetUserProfile_ViewerRelationStatus_And_BlockedByTarget_ShouldEnforceAccess()
+    {
+        using var channel = CreateGrpcChannel();
+        var userClient = new UserGrpc.UserGrpcClient(channel);
+        var relationClient = new UserRelationGrpc.UserRelationGrpcClient(channel);
+
+        var (userA, tokenA) = await RegisterAndLoginTestUserAsync(userClient, "vrel_a");
+        var (userB, tokenB) = await RegisterAndLoginTestUserAsync(userClient, "vrel_b");
+
+        var selfProfile = await userClient.GetUserProfileAsync(
+            new GetUserProfileGrpcRequest { UserId = userA.ToString("D") },
+            headers: AuthHeaders(tokenA));
+        Assert.Equal(ViewerRelationStatusGrpc.Self, selfProfile.ViewerRelationStatus);
+
+        var noneProfile = await userClient.GetUserProfileAsync(
+            new GetUserProfileGrpcRequest { UserId = userB.ToString("D") },
+            headers: AuthHeaders(tokenA));
+        Assert.Equal(ViewerRelationStatusGrpc.None, noneProfile.ViewerRelationStatus);
+
+        await relationClient.SendFriendRequestAsync(
+            new SendFriendRequestGrpcRequest { TargetUserId = userB.ToString("D") },
+            headers: AuthHeaders(tokenA));
+
+        var outgoingProfile = await userClient.GetUserProfileAsync(
+            new GetUserProfileGrpcRequest { UserId = userB.ToString("D") },
+            headers: AuthHeaders(tokenA));
+        Assert.Equal(ViewerRelationStatusGrpc.PendingOutgoing, outgoingProfile.ViewerRelationStatus);
+
+        var incomingProfile = await userClient.GetUserProfileAsync(
+            new GetUserProfileGrpcRequest { UserId = userA.ToString("D") },
+            headers: AuthHeaders(tokenB));
+        Assert.Equal(ViewerRelationStatusGrpc.PendingIncoming, incomingProfile.ViewerRelationStatus);
+
+        await relationClient.RespondFriendRequestAsync(
+            new RespondFriendRequestGrpcRequest { RequesterId = userA.ToString("D"), Accept = true },
+            headers: AuthHeaders(tokenB));
+
+        var friendsProfile = await userClient.GetUserProfileAsync(
+            new GetUserProfileGrpcRequest { UserId = userB.ToString("D") },
+            headers: AuthHeaders(tokenA));
+        Assert.Equal(ViewerRelationStatusGrpc.Friends, friendsProfile.ViewerRelationStatus);
+
+        await relationClient.BlockUserAsync(
+            new BlockUserGrpcRequest { TargetUserId = userB.ToString("D") },
+            headers: AuthHeaders(tokenA));
+
+        var blockedByMeProfile = await userClient.GetUserProfileAsync(
+            new GetUserProfileGrpcRequest { UserId = userB.ToString("D") },
+            headers: AuthHeaders(tokenA));
+        Assert.Equal(ViewerRelationStatusGrpc.BlockedByMe, blockedByMeProfile.ViewerRelationStatus);
+
+        var blockedByTargetEx = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            await userClient.GetUserProfileAsync(
+                new GetUserProfileGrpcRequest { UserId = userA.ToString("D") },
+                headers: AuthHeaders(tokenB));
+        });
+        AssertRpcError(blockedByTargetEx, StatusCode.PermissionDenied, "USER.BLOCKED_BY_USER");
+    }
+
+    [Fact]
+    public async Task GetUserFriends_And_GetPendingFriendRequests_ShouldPaginate_Filter_And_EnforcePrivacy()
+    {
+        using var channel = CreateGrpcChannel();
+        var userClient = new UserGrpc.UserGrpcClient(channel);
+        var relationClient = new UserRelationGrpc.UserRelationGrpcClient(channel);
+
+        var (owner, tokenOwner) = await RegisterAndLoginTestUserAsync(userClient, "fr_owner");
+        var (friend1, tokenF1) = await RegisterAndLoginTestUserAsync(userClient, "fr_alpha");
+        var (friend2, tokenF2) = await RegisterAndLoginTestUserAsync(userClient, "fr_beta");
+        var (pendingIn, tokenPin) = await RegisterAndLoginTestUserAsync(userClient, "fr_pin");
+        var (pendingOut, tokenPout) = await RegisterAndLoginTestUserAsync(userClient, "fr_pout");
+        var (viewer, tokenViewer) = await RegisterAndLoginTestUserAsync(userClient, "fr_viewer");
+
+        await relationClient.SendFriendRequestAsync(
+            new SendFriendRequestGrpcRequest { TargetUserId = friend1.ToString("D") },
+            headers: AuthHeaders(tokenOwner));
+        await relationClient.RespondFriendRequestAsync(
+            new RespondFriendRequestGrpcRequest { RequesterId = owner.ToString("D"), Accept = true },
+            headers: AuthHeaders(tokenF1));
+
+        await relationClient.SendFriendRequestAsync(
+            new SendFriendRequestGrpcRequest { TargetUserId = friend2.ToString("D") },
+            headers: AuthHeaders(tokenOwner));
+        await relationClient.RespondFriendRequestAsync(
+            new RespondFriendRequestGrpcRequest { RequesterId = owner.ToString("D"), Accept = true },
+            headers: AuthHeaders(tokenF2));
+
+        await relationClient.SendFriendRequestAsync(
+            new SendFriendRequestGrpcRequest { TargetUserId = owner.ToString("D") },
+            headers: AuthHeaders(tokenPin));
+        await relationClient.SendFriendRequestAsync(
+            new SendFriendRequestGrpcRequest { TargetUserId = pendingOut.ToString("D") },
+            headers: AuthHeaders(tokenOwner));
+
+        var incomingRes = await relationClient.GetPendingFriendRequestsAsync(
+            new GetPendingFriendRequestsGrpcRequest
+            {
+                Direction = FriendRequestDirectionGrpc.Incoming,
+                PageSize = 10
+            },
+            headers: AuthHeaders(tokenOwner));
+        var incomingItem = Assert.Single(incomingRes.Items);
+        Assert.Equal(pendingIn.ToString("D"), incomingItem.UserId);
+
+        var outgoingRes = await relationClient.GetPendingFriendRequestsAsync(
+            new GetPendingFriendRequestsGrpcRequest
+            {
+                Direction = FriendRequestDirectionGrpc.Outgoing,
+                PageSize = 10
+            },
+            headers: AuthHeaders(tokenOwner));
+        var outgoingItem = Assert.Single(outgoingRes.Items);
+        Assert.Equal(pendingOut.ToString("D"), outgoingItem.UserId);
+
+        // Viewer blocks friend1, yet friend1 must still appear in owner's friends list
+        await relationClient.BlockUserAsync(
+            new BlockUserGrpcRequest { TargetUserId = friend1.ToString("D") },
+            headers: AuthHeaders(tokenViewer));
+
+        var page1 = await relationClient.GetUserFriendsAsync(
+            new GetUserFriendsGrpcRequest
+            {
+                TargetUserId = owner.ToString("D"),
+                PageSize = 1
+            },
+            headers: AuthHeaders(tokenViewer));
+        Assert.Single(page1.Items);
+        Assert.True(page1.HasNextCursor);
+
+        var page2 = await relationClient.GetUserFriendsAsync(
+            new GetUserFriendsGrpcRequest
+            {
+                TargetUserId = owner.ToString("D"),
+                Cursor = page1.NextCursor,
+                PageSize = 1
+            },
+            headers: AuthHeaders(tokenViewer));
+        Assert.Single(page2.Items);
+        Assert.False(page2.HasNextCursor);
+        Assert.NotEqual(page1.Items[0].UserId, page2.Items[0].UserId);
+
+        var searchRes = await relationClient.GetUserFriendsAsync(
+            new GetUserFriendsGrpcRequest
+            {
+                TargetUserId = owner.ToString("D"),
+                Search = "fr_alpha",
+                PageSize = 10
+            },
+            headers: AuthHeaders(tokenViewer));
+        var searchedFriend = Assert.Single(searchRes.Items);
+        Assert.Equal(friend1.ToString("D"), searchedFriend.UserId);
+
+        // Hide contacts and verify viewer gets PermissionDenied while owner still succeeds
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+            await db.Set<UserProfile>()
+                .Where(p => p.UserId == owner)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.ShowContacts, false));
+
+            var cache = scope.ServiceProvider.GetRequiredService<ICacheService>();
+            await cache.RemoveAsync(RedisSchemaKey.UserProfile(owner));
+        }
+
+        var hiddenEx = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            await relationClient.GetUserFriendsAsync(
+                new GetUserFriendsGrpcRequest
+                {
+                    TargetUserId = owner.ToString("D"),
+                    PageSize = 10
+                },
+                headers: AuthHeaders(tokenViewer));
+        });
+        AssertRpcError(hiddenEx, StatusCode.PermissionDenied, "USER.CONTACTS_HIDDEN");
+
+        var selfFriends = await relationClient.GetUserFriendsAsync(
+            new GetUserFriendsGrpcRequest
+            {
+                TargetUserId = owner.ToString("D"),
+                PageSize = 10
+            },
+            headers: AuthHeaders(tokenOwner));
+        Assert.Equal(2, selfFriends.Items.Count);
     }
 }

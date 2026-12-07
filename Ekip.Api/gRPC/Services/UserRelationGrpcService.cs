@@ -4,6 +4,10 @@ using Ekip.Application.Features.User.Commands.RespondFriendRequest;
 using Ekip.Application.Features.User.Commands.SendFriendRequest;
 using Ekip.Application.Features.User.Commands.UnblockUser;
 using Ekip.Application.Features.User.Commands.UnfollowUser;
+using Ekip.Application.Features.User.Queries.GetPendingFriendRequests;
+using Ekip.Application.Features.User.Queries.GetUserFriends;
+using Ekip.Domain.Enums.User;
+using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -86,5 +90,96 @@ public sealed class UserRelationGrpcService(ISender sender) : UserRelationGrpc.U
 
         result.EnsureSuccess();
         return new UserRelationActionGrpcResponse { Success = true };
+    }
+
+    public override async Task<GetUserFriendsGrpcResponse> GetUserFriends(
+        GetUserFriendsGrpcRequest request,
+        ServerCallContext context)
+    {
+        var viewerUserId = context.GetAuthenticatedUserId();
+        var targetUserId = Guid.TryParse(request.TargetUserId, out var tId) ? tId : Guid.Empty;
+
+        var result = await sender.Send(
+            new GetUserFriendsQuery(
+                ViewerUserId: viewerUserId,
+                TargetUserId: targetUserId,
+                Search: request.HasSearch ? request.Search : null,
+                Cursor: request.HasCursor ? request.Cursor : null,
+                PageSize: request.PageSize > 0 ? request.PageSize : 20),
+            context.CancellationToken);
+
+        var paged = result.GetValueOrThrowRpc();
+
+        var response = new GetUserFriendsGrpcResponse();
+        if (paged.NextCursor is not null)
+            response.NextCursor = paged.NextCursor;
+
+        foreach (var item in paged.Items)
+        {
+            var grpcItem = new FriendListItemGrpcDto
+            {
+                RelationId = item.RelationId.ToString("D"),
+                UserId = item.UserId.ToString("D"),
+                Username = item.Username,
+                FirstName = item.FirstName,
+                LastName = item.LastName,
+                IsFaceVerified = item.IsFaceVerified,
+                IsNationalIdVerified = item.IsNationalIdVerified,
+                FriendsSinceUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(item.FriendsSinceUtc, DateTimeKind.Utc))
+            };
+
+            if (item.AvatarAssetId.HasValue)
+                grpcItem.AvatarAssetId = item.AvatarAssetId.Value.ToString("D");
+
+            response.Items.Add(grpcItem);
+        }
+
+        return response;
+    }
+
+    public override async Task<GetPendingFriendRequestsGrpcResponse> GetPendingFriendRequests(
+        GetPendingFriendRequestsGrpcRequest request,
+        ServerCallContext context)
+    {
+        var userId = context.GetAuthenticatedUserId();
+        var direction = request.Direction == FriendRequestDirectionGrpc.Outgoing
+            ? FriendRequestDirection.Outgoing
+            : FriendRequestDirection.Incoming;
+
+        var result = await sender.Send(
+            new GetPendingFriendRequestsQuery(
+                UserId: userId,
+                Direction: direction,
+                Cursor: request.HasCursor ? request.Cursor : null,
+                PageSize: request.PageSize > 0 ? request.PageSize : 20),
+            context.CancellationToken);
+
+        var paged = result.GetValueOrThrowRpc();
+
+        var response = new GetPendingFriendRequestsGrpcResponse();
+        if (paged.NextCursor is not null)
+            response.NextCursor = paged.NextCursor;
+
+        foreach (var item in paged.Items)
+        {
+            var grpcItem = new FriendRequestItemGrpcDto
+            {
+                RelationId = item.RelationId.ToString("D"),
+                UserId = item.UserId.ToString("D"),
+                Username = item.Username,
+                FirstName = item.FirstName,
+                LastName = item.LastName,
+                IsFaceVerified = item.IsFaceVerified,
+                IsNationalIdVerified = item.IsNationalIdVerified,
+                RequestedAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(item.RequestedAtUtc, DateTimeKind.Utc))
+            };
+
+            if (item.AvatarAssetId.HasValue)
+                grpcItem.AvatarAssetId = item.AvatarAssetId.Value.ToString("D");
+
+            response.Items.Add(grpcItem);
+        }
+
+        return response;
     }
 }

@@ -41,3 +41,7 @@ public sealed record UserProfileDto(
     decimal PublicScore,
     int RatingsCount,
     DateTime CreatedAtUtc);
+
+public sealed record UserProfileWithRelationDto(
+    UserProfileDto Profile,
+    ViewerRelationStatus RelationStatus);

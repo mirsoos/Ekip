@@ -3086,6 +3086,9 @@ namespace Ekip.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_user_relation_requester_id_receiver_id");
 
+                    b.HasIndex("RequesterId", "Status")
+                        .HasDatabaseName("ix_user_relation_requester_id_status");
+
                     b.ToTable("user_relation", (string)null);
                 });
 

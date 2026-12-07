@@ -191,4 +191,8 @@ public static class UserErrors
     public static readonly Error BlockedByUser = Error.Forbidden(
         "USER.BLOCKED_BY_USER",
         "You cannot perform this action because you are blocked by this user.");
+
+    public static readonly Error ContactsHidden = Error.Forbidden(
+        "USER.CONTACTS_HIDDEN",
+        "This user's friends list is private.");
 }

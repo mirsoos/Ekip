@@ -30,6 +30,7 @@ public sealed class UserRelationConfiguration : IEntityTypeConfiguration<UserRel
 
         // Prevent duplicate relation records between the same pair
         builder.HasIndex(x => new { x.RequesterId, x.ReceiverId }).IsUnique();
+        builder.HasIndex(x => new { x.RequesterId, x.Status });
         builder.HasIndex(x => new { x.ReceiverId, x.Status });
     }
 }

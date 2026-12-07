@@ -86,12 +86,14 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
         GetUserProfileGrpcRequest request,
         ServerCallContext context)
     {
-        var userId = Guid.TryParse(request.UserId, out var parsedUserId)
+        var viewerUserId = context.GetAuthenticatedUserId();
+        var targetUserId = Guid.TryParse(request.UserId, out var parsedUserId)
             ? parsedUserId
             : Guid.Empty;
 
-        var result = await sender.Send(new GetUserProfileQuery(userId), context.CancellationToken);
-        var dto = result.GetValueOrThrowRpc();
+        var result = await sender.Send(new GetUserProfileQuery(viewerUserId, targetUserId), context.CancellationToken);
+        var profileWithRelation = result.GetValueOrThrowRpc();
+        var dto = profileWithRelation.Profile;
 
         var response = new UserProfileGrpcResponse
         {
@@ -111,7 +113,8 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
             NextLevelXp = dto.NextLevelXp,
             PublicScore = (double)dto.PublicScore,
             RatingsCount = dto.RatingsCount,
-            CreatedAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(dto.CreatedAtUtc, DateTimeKind.Utc))
+            CreatedAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(dto.CreatedAtUtc, DateTimeKind.Utc)),
+            ViewerRelationStatus = (ViewerRelationStatusGrpc)(int)profileWithRelation.RelationStatus
         };
 
         if (dto.CityId.HasValue)

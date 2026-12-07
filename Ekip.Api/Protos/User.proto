@@ -132,6 +132,16 @@ message SocialLinkGrpcDto {
   optional google.protobuf.Timestamp linked_at_utc = 3;
 }
 
+enum ViewerRelationStatusGrpc {
+  VIEWER_RELATION_STATUS_GRPC_NONE = 0;
+  VIEWER_RELATION_STATUS_GRPC_SELF = 1;
+  VIEWER_RELATION_STATUS_GRPC_FRIENDS = 2;
+  VIEWER_RELATION_STATUS_GRPC_PENDING_OUTGOING = 3;
+  VIEWER_RELATION_STATUS_GRPC_PENDING_INCOMING = 4;
+  VIEWER_RELATION_STATUS_GRPC_BLOCKED_BY_ME = 5;
+  VIEWER_RELATION_STATUS_GRPC_BLOCKED_BY_TARGET = 6;
+}
+
 message UserProfileGrpcResponse {
   string user_id = 1;
   string username = 2;
@@ -160,6 +170,7 @@ message UserProfileGrpcResponse {
   double public_score = 25;
   int32 ratings_count = 26;
   google.protobuf.Timestamp created_at_utc = 27;
+  ViewerRelationStatusGrpc viewer_relation_status = 28;
 }
 
 message SetMoodWidgetGrpcResponse {
