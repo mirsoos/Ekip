@@ -10,4 +10,13 @@ public interface IGamificationQueries
         string? cursor,
         int pageSize,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<UserBadgeDto>> GetUserBadgesAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<UserMissionDto>> GetUserMissionsAsync(
+        Guid userId,
+        DateTime utcNow,
+        CancellationToken cancellationToken = default);
 }

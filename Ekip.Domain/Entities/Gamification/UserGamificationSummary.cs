@@ -63,16 +63,26 @@ public class UserGamificationSummary : Entity, IAggregateRoot
         NextLevelXp = ReputationPolicy.GetNextLevelXp(CurrentLevel);
 
         var index = _aggregatedCounters.FindIndex(c => c.EventType == eventType);
+        int eventCount;
         if (index >= 0)
+        {
             _aggregatedCounters[index] = _aggregatedCounters[index].Increment();
+            eventCount = _aggregatedCounters[index].Count;
+        }
         else
-            _aggregatedCounters.Add(ValueObjects.Gamification.AggregatedCounters.Initial(eventType));
+        {
+            var initialCounter = ValueObjects.Gamification.AggregatedCounters.Initial(eventType);
+            _aggregatedCounters.Add(initialCounter);
+            eventCount = initialCounter.Count;
+        }
 
         if (CurrentLevel > oldLevel)
             AddDomainEvent(new UserLeveledUpDomainEvent(UserId, oldLevel, CurrentLevel, TotalXp, utcNow));
 
         if (TotalXp != oldXp || TotalHonor != oldHonor)
             AddDomainEvent(new UserReputationChangedDomainEvent(UserId, TotalXp, CurrentLevel, TotalHonor, utcNow));
+
+        AddDomainEvent(new ReputationEventAppliedDomainEvent(UserId, eventType, CurrentLevel, eventCount, utcNow));
 
         return Result.Success();
     }

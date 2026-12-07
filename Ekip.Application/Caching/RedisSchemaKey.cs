@@ -224,4 +224,7 @@ public static class RedisSchemaKey
 
     public static string AiDailyQuota(Guid userId, DateOnly utcDate)
         => $"{AiDailyQuotaPrefix}{userId:N}:{utcDate:yyyyMMdd}";
+
+    public static string ClaimMissionRewardLock(Guid userId, Guid missionId)
+        => $"{LockPrefix}claim_mission:{userId:N}:{missionId:N}";
 }

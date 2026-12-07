@@ -1486,6 +1486,395 @@ namespace Ekip.Persistence.Migrations
                     b.ToTable("ekip_application", (string)null);
                 });
 
+            modelBuilder.Entity("Ekip.Domain.Entities.Gamification.Badge", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("code");
+
+                    b.Property<int>("ConditionType")
+                        .HasColumnType("integer")
+                        .HasColumnName("condition_type");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("IconKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("icon_key");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<int>("Threshold")
+                        .HasColumnType("integer")
+                        .HasColumnName("threshold");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("title");
+
+                    b.Property<int?>("TriggerEventType")
+                        .HasColumnType("integer")
+                        .HasColumnName("trigger_event_type");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_badge");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_badge_code");
+
+                    b.HasIndex("IsActive", "SortOrder")
+                        .HasDatabaseName("ix_badge_is_active_sort_order");
+
+                    b.ToTable("badge", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("10000000-0000-7000-8000-000000000001"),
+                            Code = "first_ekip_created",
+                            ConditionType = 2,
+                            CreatedAtUtc = new DateTime(2026, 12, 7, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Created your very first Ekip.",
+                            IconKey = "badge_first_ekip",
+                            IsActive = true,
+                            SortOrder = 1,
+                            Threshold = 1,
+                            Title = "First Spark",
+                            TriggerEventType = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("10000000-0000-7000-8000-000000000002"),
+                            Code = "ekip_explorer",
+                            ConditionType = 2,
+                            CreatedAtUtc = new DateTime(2026, 12, 7, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Completed 3 Ekips with the community.",
+                            IconKey = "badge_explorer",
+                            IsActive = true,
+                            SortOrder = 2,
+                            Threshold = 3,
+                            Title = "Ekip Explorer",
+                            TriggerEventType = 2
+                        },
+                        new
+                        {
+                            Id = new Guid("10000000-0000-7000-8000-000000000003"),
+                            Code = "verified_member",
+                            ConditionType = 2,
+                            CreatedAtUtc = new DateTime(2026, 12, 7, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Completed face verification.",
+                            IconKey = "badge_verified",
+                            IsActive = true,
+                            SortOrder = 3,
+                            Threshold = 1,
+                            Title = "Verified Member",
+                            TriggerEventType = 12
+                        },
+                        new
+                        {
+                            Id = new Guid("10000000-0000-7000-8000-000000000004"),
+                            Code = "rising_star",
+                            ConditionType = 3,
+                            CreatedAtUtc = new DateTime(2026, 12, 7, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Reached Level 3.",
+                            IconKey = "badge_rising_star",
+                            IsActive = true,
+                            SortOrder = 4,
+                            Threshold = 3,
+                            Title = "Rising Star"
+                        });
+                });
+
+            modelBuilder.Entity("Ekip.Domain.Entities.Gamification.Mission", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<int>("Recurrence")
+                        .HasColumnType("integer")
+                        .HasColumnName("recurrence");
+
+                    b.Property<Guid?>("RewardBadgeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reward_badge_id");
+
+                    b.Property<int>("RewardHonor")
+                        .HasColumnType("integer")
+                        .HasColumnName("reward_honor");
+
+                    b.Property<int>("RewardXp")
+                        .HasColumnType("integer")
+                        .HasColumnName("reward_xp");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<int>("TargetCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("target_count");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("title");
+
+                    b.Property<int>("TriggerEventType")
+                        .HasColumnType("integer")
+                        .HasColumnName("trigger_event_type");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_mission");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_mission_code");
+
+                    b.HasIndex("RewardBadgeId")
+                        .HasDatabaseName("ix_mission_reward_badge_id");
+
+                    b.HasIndex("IsActive", "SortOrder")
+                        .HasDatabaseName("ix_mission_is_active_sort_order");
+
+                    b.HasIndex("IsActive", "TriggerEventType")
+                        .HasDatabaseName("ix_mission_is_active_trigger_event_type");
+
+                    b.ToTable("mission", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("20000000-0000-7000-8000-000000000001"),
+                            Code = "daily_create_ekip",
+                            CreatedAtUtc = new DateTime(2026, 12, 7, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Create an Ekip today.",
+                            IsActive = true,
+                            Recurrence = 2,
+                            RewardHonor = 10,
+                            RewardXp = 25,
+                            SortOrder = 1,
+                            TargetCount = 1,
+                            Title = "Daily Host",
+                            TriggerEventType = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("20000000-0000-7000-8000-000000000002"),
+                            Code = "weekly_complete_ekip",
+                            CreatedAtUtc = new DateTime(2026, 12, 7, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Complete 2 Ekips this week.",
+                            IsActive = true,
+                            Recurrence = 3,
+                            RewardHonor = 40,
+                            RewardXp = 100,
+                            SortOrder = 2,
+                            TargetCount = 2,
+                            Title = "Weekend Gatherer",
+                            TriggerEventType = 2
+                        },
+                        new
+                        {
+                            Id = new Guid("20000000-0000-7000-8000-000000000003"),
+                            Code = "onetime_face_verify",
+                            CreatedAtUtc = new DateTime(2026, 12, 7, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Complete face verification to earn a trusted badge.",
+                            IsActive = true,
+                            Recurrence = 1,
+                            RewardBadgeId = new Guid("10000000-0000-7000-8000-000000000003"),
+                            RewardHonor = 25,
+                            RewardXp = 50,
+                            SortOrder = 3,
+                            TargetCount = 1,
+                            Title = "Verify Your Identity",
+                            TriggerEventType = 12
+                        });
+                });
+
+            modelBuilder.Entity("Ekip.Domain.Entities.Gamification.UserBadge", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BadgeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("badge_id");
+
+                    b.Property<Guid?>("SourceReferenceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_reference_id");
+
+                    b.Property<DateTime>("UnlockedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("unlocked_at_utc");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_user_badge");
+
+                    b.HasIndex("BadgeId")
+                        .HasDatabaseName("ix_user_badge_badge_id");
+
+                    b.HasIndex("UserId", "BadgeId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_user_badge_user_id_badge_id");
+
+                    b.HasIndex("UserId", "UnlockedAtUtc")
+                        .HasDatabaseName("ix_user_badge_user_id_unlocked_at_utc");
+
+                    b.ToTable("user_badge", (string)null);
+                });
+
+            modelBuilder.Entity("Ekip.Domain.Entities.Gamification.UserMissionProgress", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime?>("ClaimedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("claimed_at_utc");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at_utc");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<int>("CurrentCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("current_count");
+
+                    b.Property<bool>("IsClaimed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_claimed");
+
+                    b.Property<bool>("IsCompleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_completed");
+
+                    b.Property<Guid>("MissionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("mission_id");
+
+                    b.Property<string>("PeriodKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("period_key");
+
+                    b.Property<int>("TargetCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("target_count");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_user_mission_progress");
+
+                    b.HasIndex("MissionId")
+                        .HasDatabaseName("ix_user_mission_progress_mission_id");
+
+                    b.HasIndex("UserId", "IsCompleted", "IsClaimed")
+                        .HasDatabaseName("ix_user_mission_progress_user_id_is_completed_is_claimed");
+
+                    b.HasIndex("UserId", "MissionId", "PeriodKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_user_mission_progress_user_id_mission_id_period_key");
+
+                    b.ToTable("user_mission_progress", (string)null);
+                });
+
             modelBuilder.Entity("Ekip.Domain.Entities.Gamification.ReputationLedger", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3580,6 +3969,49 @@ namespace Ekip.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_ekip_application_ekip_ekip_id");
+                });
+
+            modelBuilder.Entity("Ekip.Domain.Entities.Gamification.Mission", b =>
+                {
+                    b.HasOne("Ekip.Domain.Entities.Gamification.Badge", null)
+                        .WithMany()
+                        .HasForeignKey("RewardBadgeId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_mission_badge_reward_badge_id");
+                });
+
+            modelBuilder.Entity("Ekip.Domain.Entities.Gamification.UserBadge", b =>
+                {
+                    b.HasOne("Ekip.Domain.Entities.Gamification.Badge", null)
+                        .WithMany()
+                        .HasForeignKey("BadgeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_badge_badge_badge_id");
+
+                    b.HasOne("Ekip.Domain.Entities.User.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_badge_user_account_user_id");
+                });
+
+            modelBuilder.Entity("Ekip.Domain.Entities.Gamification.UserMissionProgress", b =>
+                {
+                    b.HasOne("Ekip.Domain.Entities.Gamification.Mission", null)
+                        .WithMany()
+                        .HasForeignKey("MissionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_mission_progress_mission_mission_id");
+
+                    b.HasOne("Ekip.Domain.Entities.User.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_mission_progress_user_account_user_id");
                 });
 
             modelBuilder.Entity("Ekip.Domain.Entities.Gamification.ReputationLedger", b =>

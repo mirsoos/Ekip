@@ -8,6 +8,9 @@ import "google/protobuf/timestamp.proto";
 
 service GamificationGrpc {
   rpc GetReputationHistory (GetReputationHistoryGrpcRequest) returns (GetReputationHistoryGrpcResponse);
+  rpc GetUserBadges (GetUserBadgesGrpcRequest) returns (GetUserBadgesGrpcResponse);
+  rpc GetUserMissions (GetUserMissionsGrpcRequest) returns (GetUserMissionsGrpcResponse);
+  rpc ClaimMissionReward (ClaimMissionRewardGrpcRequest) returns (ClaimMissionRewardGrpcResponse);
 }
 
 message GetReputationHistoryGrpcRequest {
@@ -32,4 +35,66 @@ message GetReputationHistoryGrpcResponse {
   repeated ReputationLedgerItemGrpcDto items = 1;
   optional string next_cursor = 2;
   bool has_more = 3;
+}
+
+message GetUserBadgesGrpcRequest {
+  optional string target_user_id = 1;
+}
+
+message UserBadgeGrpcDto {
+  string badge_id = 1;
+  string code = 2;
+  string title = 3;
+  string description = 4;
+  string icon_key = 5;
+  int32 condition_type = 6;
+  optional int32 trigger_event_type = 7;
+  int32 threshold = 8;
+  bool is_unlocked = 9;
+  optional google.protobuf.Timestamp unlocked_at_utc = 10;
+}
+
+message GetUserBadgesGrpcResponse {
+  repeated UserBadgeGrpcDto items = 1;
+}
+
+message GetUserMissionsGrpcRequest {
+}
+
+message UserMissionGrpcDto {
+  string mission_id = 1;
+  string code = 2;
+  string title = 3;
+  string description = 4;
+  int32 recurrence = 5;
+  int32 trigger_event_type = 6;
+  string period_key = 7;
+  int32 current_count = 8;
+  int32 target_count = 9;
+  int32 reward_xp = 10;
+  int32 reward_honor = 11;
+  optional string reward_badge_id = 12;
+  bool is_completed = 13;
+  optional google.protobuf.Timestamp completed_at_utc = 14;
+  bool is_claimed = 15;
+  optional google.protobuf.Timestamp claimed_at_utc = 16;
+}
+
+message GetUserMissionsGrpcResponse {
+  repeated UserMissionGrpcDto items = 1;
+}
+
+message ClaimMissionRewardGrpcRequest {
+  string mission_id = 1;
+}
+
+message ClaimMissionRewardGrpcResponse {
+  string mission_id = 1;
+  string period_key = 2;
+  int32 reward_xp = 3;
+  int32 reward_honor = 4;
+  int32 total_xp = 5;
+  int32 current_level = 6;
+  int32 total_honor = 7;
+  optional string unlocked_badge_id = 8;
 }

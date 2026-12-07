@@ -43,4 +43,48 @@ public static class GamificationErrors
     public static readonly Error InvalidCursor = Error.Validation(
         "GAMIFICATION.INVALID_CURSOR",
         "Pagination cursor format is invalid.");
+
+    public static readonly Error InvalidBadgeId = Error.Validation(
+        "GAMIFICATION.INVALID_BADGE_ID",
+        "Badge ID is invalid.");
+
+    public static readonly Error BadgeNotFound = Error.NotFound(
+        "GAMIFICATION.BADGE_NOT_FOUND",
+        "The requested badge was not found.");
+
+    public static readonly Error InvalidMissionId = Error.Validation(
+        "GAMIFICATION.INVALID_MISSION_ID",
+        "Mission ID is required and cannot be empty.");
+
+    public static readonly Error MissionNotFound = Error.NotFound(
+        "GAMIFICATION.MISSION_NOT_FOUND",
+        "The requested mission was not found.");
+
+    public static readonly Error MissionInactive = Error.Conflict(
+        "GAMIFICATION.MISSION_INACTIVE",
+        "This mission is no longer active.");
+
+    public static readonly Error MissionNotCompleted = Error.Conflict(
+        "GAMIFICATION.MISSION_NOT_COMPLETED",
+        "Mission target has not been reached yet.");
+
+    public static readonly Error MissionAlreadyClaimed = Error.Conflict(
+        "GAMIFICATION.MISSION_ALREADY_CLAIMED",
+        "Mission reward has already been claimed for this period.");
+
+    public static readonly Error InvalidCode = Error.Validation(
+        "GAMIFICATION.INVALID_CODE",
+        "Code is required and cannot exceed 100 characters.");
+
+    public static readonly Error InvalidTitle = Error.Validation(
+        "GAMIFICATION.INVALID_TITLE",
+        "Title is required and cannot exceed 150 characters.");
+
+    public static readonly Error InvalidMissionTarget = Error.Validation(
+        "GAMIFICATION.INVALID_MISSION_TARGET",
+        "Mission target count must be greater than zero.");
+
+    public static readonly Error InvalidBadgeThreshold = Error.Validation(
+        "GAMIFICATION.INVALID_BADGE_THRESHOLD",
+        "Badge threshold must be greater than zero for automatic conditions.");
 }

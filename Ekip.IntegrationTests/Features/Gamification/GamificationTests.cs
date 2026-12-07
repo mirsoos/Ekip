@@ -8,6 +8,7 @@ using Ekip.Domain.Events.User;
 using Ekip.Domain.Policies;
 using Ekip.IntegrationTests.Infrastructure;
 using Ekip.Persistence.Context;
+using Grpc.Core;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -294,5 +295,108 @@ public sealed class GamificationTests(IntegrationTestWebAppFactory factory)
 
             await db.SaveChangesAsync();
         }
+    }
+
+    [Fact]
+    public async Task Badges_And_Missions_FullFlow_AutoProgress_And_ClaimReward_ShouldSucceed()
+    {
+        using var channel = CreateGrpcChannel();
+        var userClient = new UserGrpc.UserGrpcClient(channel);
+        var gamificationClient = new GamificationGrpc.GamificationGrpcClient(channel);
+
+        var (userId, userToken) = await RegisterAndLoginTestUserAsync(userClient, "gam_bm");
+        var (_, viewerToken) = await RegisterAndLoginTestUserAsync(userClient, "gam_bm_view");
+
+        // 1. Initial catalog: all 4 seeded badges locked, 3 seeded missions uncompleted
+        var initialBadges = await gamificationClient.GetUserBadgesAsync(
+            new GetUserBadgesGrpcRequest(),
+            headers: AuthHeaders(userToken));
+        Assert.Equal(4, initialBadges.Items.Count);
+        Assert.All(initialBadges.Items, b => Assert.False(b.IsUnlocked));
+
+        var initialMissions = await gamificationClient.GetUserMissionsAsync(
+            new GetUserMissionsGrpcRequest(),
+            headers: AuthHeaders(userToken));
+        Assert.Equal(3, initialMissions.Items.Count);
+        var dailyCreateMission = Assert.Single(initialMissions.Items, m => m.Code == "daily_create_ekip");
+        Assert.False(dailyCreateMission.IsCompleted);
+        Assert.False(dailyCreateMission.IsClaimed);
+
+        // 2. Claiming an uncompleted mission must fail with FailedPrecondition
+        var notCompletedEx = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            await gamificationClient.ClaimMissionRewardAsync(
+                new ClaimMissionRewardGrpcRequest { MissionId = dailyCreateMission.MissionId },
+                headers: AuthHeaders(userToken));
+        });
+        AssertRpcError(notCompletedEx, StatusCode.FailedPrecondition, "GAMIFICATION.MISSION_NOT_COMPLETED");
+
+        // 3. Apply EkipCreated reputation event -> triggers ReputationEventAppliedProgressConsumer
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            var summary = await db.Set<UserGamificationSummary>().FirstAsync(s => s.UserId == userId);
+            var applyRes = summary.ApplyReputationEvent(ReputationEventType.EkipCreated, 20, 5, DateTime.UtcNow);
+            Assert.True(applyRes.IsSuccess);
+            await unitOfWork.SaveChangesAsync();
+        }
+
+        // Wait briefly for MassTransit Outbox consumer to unlock badge & complete mission
+        GetUserMissionsGrpcResponse? updatedMissions = null;
+        for (var attempt = 0; attempt < 25; attempt++)
+        {
+            updatedMissions = await gamificationClient.GetUserMissionsAsync(
+                new GetUserMissionsGrpcRequest(),
+                headers: AuthHeaders(userToken));
+
+            var candidate = updatedMissions.Items.First(m => m.Code == "daily_create_ekip");
+            if (candidate.IsCompleted)
+                break;
+
+            await Task.Delay(200);
+        }
+
+        Assert.NotNull(updatedMissions);
+        var completedDaily = updatedMissions.Items.First(m => m.Code == "daily_create_ekip");
+        Assert.True(completedDaily.IsCompleted);
+        Assert.Equal(1, completedDaily.CurrentCount);
+        Assert.False(completedDaily.IsClaimed);
+
+        // 4. Verify automatic badge unlocked and visible to another viewer
+        var viewerBadges = await gamificationClient.GetUserBadgesAsync(
+            new GetUserBadgesGrpcRequest { TargetUserId = userId.ToString("D") },
+            headers: AuthHeaders(viewerToken));
+        var firstSpark = Assert.Single(viewerBadges.Items, b => b.Code == "first_ekip_created");
+        Assert.True(firstSpark.IsUnlocked);
+        Assert.NotNull(firstSpark.UnlockedAtUtc);
+
+        // 5. Claim mission reward
+        var claimRes = await gamificationClient.ClaimMissionRewardAsync(
+            new ClaimMissionRewardGrpcRequest { MissionId = dailyCreateMission.MissionId },
+            headers: AuthHeaders(userToken));
+        Assert.Equal(dailyCreateMission.MissionId, claimRes.MissionId);
+        Assert.Equal(25, claimRes.RewardXp);
+        Assert.Equal(10, claimRes.RewardHonor);
+        Assert.Equal(45, claimRes.TotalXp);
+        Assert.Equal(15, claimRes.TotalHonor);
+
+        // 6. Duplicate claim must fail
+        var dupClaimEx = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            await gamificationClient.ClaimMissionRewardAsync(
+                new ClaimMissionRewardGrpcRequest { MissionId = dailyCreateMission.MissionId },
+                headers: AuthHeaders(userToken));
+        });
+        AssertRpcError(dupClaimEx, StatusCode.FailedPrecondition, "GAMIFICATION.MISSION_ALREADY_CLAIMED");
+
+        // 7. Nonexistent target user for GetUserBadges returns NotFound
+        var notFoundEx = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            await gamificationClient.GetUserBadgesAsync(
+                new GetUserBadgesGrpcRequest { TargetUserId = Guid.CreateVersion7().ToString("D") },
+                headers: AuthHeaders(viewerToken));
+        });
+        AssertRpcError(notFoundEx, StatusCode.NotFound, "USER.NOT_FOUND");
     }
 }

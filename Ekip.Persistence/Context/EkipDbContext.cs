@@ -38,6 +38,10 @@ public sealed class EkipDbContext(DbContextOptions<EkipDbContext> options)
     public DbSet<UserSubscription> UserSubscriptions => Set<UserSubscription>();
     public DbSet<ReputationLedger> ReputationLedgers => Set<ReputationLedger>();
     public DbSet<UserGamificationSummary> UserGamificationSummaries => Set<UserGamificationSummary>();
+    public DbSet<Badge> Badges => Set<Badge>();
+    public DbSet<UserBadge> UserBadges => Set<UserBadge>();
+    public DbSet<Mission> Missions => Set<Mission>();
+    public DbSet<UserMissionProgress> UserMissionProgresses => Set<UserMissionProgress>();
     public DbSet<MediaAsset> MediaAssets => Set<MediaAsset>();
     public DbSet<ProfileReview> ProfileReviews => Set<ProfileReview>();
     public DbSet<UserIdentityVector> UserIdentityVectors => Set<UserIdentityVector>();
