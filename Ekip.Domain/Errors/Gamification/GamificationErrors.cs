@@ -87,4 +87,12 @@ public static class GamificationErrors
     public static readonly Error InvalidBadgeThreshold = Error.Validation(
         "GAMIFICATION.INVALID_BADGE_THRESHOLD",
         "Badge threshold must be greater than zero for automatic conditions.");
+
+    public static readonly Error InvalidMissionReward = Error.Validation(
+        "GAMIFICATION.INVALID_MISSION_REWARD",
+        "Mission XP and Honor rewards cannot be negative.");
+
+    public static readonly Error InvalidPeriodKey = Error.Validation(
+        "GAMIFICATION.INVALID_PERIOD_KEY",
+        "Mission period key is invalid or expired for claiming.");
 }

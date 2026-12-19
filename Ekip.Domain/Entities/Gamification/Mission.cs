@@ -79,6 +79,9 @@ public class Mission : BaseEntity, IAggregateRoot, IAuditableEntity
         if (targetCount <= 0)
             return GamificationErrors.InvalidMissionTarget;
 
+        if (rewardXp < 0 || rewardHonor < 0)
+            return GamificationErrors.InvalidMissionReward;
+
         if (rewardXp == 0 && rewardHonor == 0)
             return GamificationErrors.InvalidReputationDelta;
 
@@ -97,6 +100,31 @@ public class Mission : BaseEntity, IAggregateRoot, IAuditableEntity
     }
 
     public string GetPeriodKey(DateTime utcNow) => GetPeriodKey(Recurrence, utcNow);
+
+    public string GetPreviousPeriodKey(DateTime utcNow) => Recurrence switch
+    {
+        MissionRecurrence.Daily => GetPeriodKey(MissionRecurrence.Daily, utcNow.AddDays(-1)),
+        MissionRecurrence.Weekly => GetPeriodKey(MissionRecurrence.Weekly, utcNow.AddDays(-7)),
+        MissionRecurrence.Monthly => GetPeriodKey(
+            MissionRecurrence.Monthly,
+            new DateTime(utcNow.Year, utcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(-1)),
+        _ => "once"
+    };
+
+    public bool IsClaimablePeriodKey(string periodKey, DateTime utcNow)
+    {
+        if (string.IsNullOrWhiteSpace(periodKey))
+            return false;
+
+        var normalized = periodKey.Trim();
+        if (string.Equals(normalized, GetPeriodKey(utcNow), StringComparison.Ordinal))
+            return true;
+
+        if (Recurrence == MissionRecurrence.OneTime)
+            return false;
+
+        return string.Equals(normalized, GetPreviousPeriodKey(utcNow), StringComparison.Ordinal);
+    }
 
     public static string GetPeriodKey(MissionRecurrence recurrence, DateTime utcNow) => recurrence switch
     {

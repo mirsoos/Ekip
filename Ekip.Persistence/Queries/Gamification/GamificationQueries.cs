@@ -118,9 +118,9 @@ internal sealed class GamificationQueries(ISqlConnectionFactory connectionFactor
             m.recurrence AS Recurrence,
             m.trigger_event_type AS TriggerEventType,
             CASE m.recurrence
-                WHEN 2 THEN @DailyKey
-                WHEN 3 THEN @WeeklyKey
-                WHEN 4 THEN @MonthlyKey
+                WHEN @DailyRecurrence THEN @DailyKey
+                WHEN @WeeklyRecurrence THEN @WeeklyKey
+                WHEN @MonthlyRecurrence THEN @MonthlyKey
                 ELSE @OneTimeKey
             END AS PeriodKey,
             COALESCE(p.current_count, 0) AS CurrentCount,
@@ -137,9 +137,9 @@ internal sealed class GamificationQueries(ISqlConnectionFactory connectionFactor
             ON p.mission_id = m.id
            AND p.user_id = @UserId
            AND p.period_key = CASE m.recurrence
-                WHEN 2 THEN @DailyKey
-                WHEN 3 THEN @WeeklyKey
-                WHEN 4 THEN @MonthlyKey
+                WHEN @DailyRecurrence THEN @DailyKey
+                WHEN @WeeklyRecurrence THEN @WeeklyKey
+                WHEN @MonthlyRecurrence THEN @MonthlyKey
                 ELSE @OneTimeKey
            END
         WHERE m.is_active = true
@@ -175,9 +175,9 @@ internal sealed class GamificationQueries(ISqlConnectionFactory connectionFactor
     }
 
     public async Task<IReadOnlyList<UserMissionDto>> GetUserMissionsAsync(
-        Guid userId,
-        DateTime utcNow,
-        CancellationToken cancellationToken = default)
+         Guid userId,
+         DateTime utcNow,
+         CancellationToken cancellationToken = default)
     {
         await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
 
@@ -186,6 +186,9 @@ internal sealed class GamificationQueries(ISqlConnectionFactory connectionFactor
             new
             {
                 UserId = userId,
+                DailyRecurrence = (int)MissionRecurrence.Daily,
+                WeeklyRecurrence = (int)MissionRecurrence.Weekly,
+                MonthlyRecurrence = (int)MissionRecurrence.Monthly,
                 OneTimeKey = Mission.GetPeriodKey(MissionRecurrence.OneTime, utcNow),
                 DailyKey = Mission.GetPeriodKey(MissionRecurrence.Daily, utcNow),
                 WeeklyKey = Mission.GetPeriodKey(MissionRecurrence.Weekly, utcNow),

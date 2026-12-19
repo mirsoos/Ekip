@@ -38,11 +38,12 @@ public sealed class ProfileReviewModerationCompletedConsumer(
             throw new InvalidOperationException(rewardResult.Error.Message);
 
         var delta = rewardResult.Value;
+        var isApproval = !wasApproved && isNowApproved;
         int xpNet;
         int honorNet;
         string description;
 
-        if (!wasApproved && isNowApproved)
+        if (isApproval)
         {
             var recordResult = summary.RecordRating(message.Score);
             if (recordResult.IsFailure)
@@ -67,14 +68,12 @@ public sealed class ProfileReviewModerationCompletedConsumer(
 
         if (xpNet != 0 || honorNet != 0)
         {
-            var applyResult = summary.ApplyReputationEvent(
-                ReputationEventType.UserRated,
-                xpNet,
-                honorNet,
-                utcNow);
+            var reputationResult = isApproval
+                ? summary.ApplyReputationEvent(ReputationEventType.UserRated, delta.XpDelta, delta.HonorDelta, utcNow)
+                : summary.RevertReputationEvent(ReputationEventType.UserRated, delta.XpDelta, delta.HonorDelta, utcNow);
 
-            if (applyResult.IsFailure)
-                throw new InvalidOperationException(applyResult.Error.Message);
+            if (reputationResult.IsFailure)
+                throw new InvalidOperationException(reputationResult.Error.Message);
 
             var ledgerResult = ReputationLedger.Create(
                 userId: message.TargetUserId,

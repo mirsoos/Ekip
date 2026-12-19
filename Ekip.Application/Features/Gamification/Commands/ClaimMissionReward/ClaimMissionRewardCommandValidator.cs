@@ -1,4 +1,5 @@
 using Ekip.Application.Extensions;
+using Ekip.Domain.Entities.Gamification;
 using Ekip.Domain.Errors.Gamification;
 using Ekip.Domain.Errors.User;
 using FluentValidation;
@@ -16,5 +17,10 @@ public sealed class ClaimMissionRewardCommandValidator : AbstractValidator<Claim
         RuleFor(x => x.MissionId)
             .NotEmpty()
             .WithError(GamificationErrors.InvalidMissionId);
+
+        RuleFor(x => x.PeriodKey)
+            .Must(key => !string.IsNullOrWhiteSpace(key) && key.Trim().Length <= UserMissionProgress.MaxPeriodKeyLength)
+            .When(x => x.PeriodKey is not null)
+            .WithError(GamificationErrors.InvalidPeriodKey);
     }
 }

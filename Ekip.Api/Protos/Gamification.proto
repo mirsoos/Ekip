@@ -86,6 +86,7 @@ message GetUserMissionsGrpcResponse {
 
 message ClaimMissionRewardGrpcRequest {
   string mission_id = 1;
+  optional string period_key = 2;
 }
 
 message ClaimMissionRewardGrpcResponse {

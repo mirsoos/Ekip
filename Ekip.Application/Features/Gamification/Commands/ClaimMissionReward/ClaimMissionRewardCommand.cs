@@ -5,4 +5,5 @@ namespace Ekip.Application.Features.Gamification.Commands.ClaimMissionReward;
 
 public sealed record ClaimMissionRewardCommand(
     Guid UserId,
-    Guid MissionId) : ICommand<ClaimMissionRewardResultDto>;
+    Guid MissionId,
+    string? PeriodKey = null) : ICommand<ClaimMissionRewardResultDto>;

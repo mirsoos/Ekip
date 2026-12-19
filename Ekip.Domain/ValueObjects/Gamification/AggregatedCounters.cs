@@ -31,4 +31,6 @@ public sealed record AggregatedCounters
     internal static AggregatedCounters Initial(ReputationEventType eventType) => new(eventType, 1);
 
     internal AggregatedCounters Increment() => new(EventType, checked(Count + 1));
+
+    internal AggregatedCounters Decrement() => new(EventType, Math.Max(0, Count - 1));
 }

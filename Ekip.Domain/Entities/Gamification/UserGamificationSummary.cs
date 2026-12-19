@@ -87,6 +87,38 @@ public class UserGamificationSummary : Entity, IAggregateRoot
         return Result.Success();
     }
 
+    public Result RevertReputationEvent(
+        ReputationEventType eventType,
+        int xpDeltaToRevert,
+        int honorDeltaToRevert,
+        DateTime utcNow)
+    {
+        if (!Enum.IsDefined(eventType))
+            return GamificationErrors.InvalidEventType;
+
+        if (xpDeltaToRevert == 0 && honorDeltaToRevert == 0)
+            return GamificationErrors.InvalidReputationDelta;
+
+        var oldHonor = TotalHonor;
+        var oldXp = TotalXp;
+
+        var updatedXp = Math.Max(0L, (long)TotalXp - xpDeltaToRevert);
+        TotalXp = (int)Math.Min(int.MaxValue, updatedXp);
+        TotalHonor = checked(TotalHonor - honorDeltaToRevert);
+
+        CurrentLevel = ReputationPolicy.CalculateLevel(TotalXp);
+        NextLevelXp = ReputationPolicy.GetNextLevelXp(CurrentLevel);
+
+        var index = _aggregatedCounters.FindIndex(c => c.EventType == eventType);
+        if (index >= 0)
+            _aggregatedCounters[index] = _aggregatedCounters[index].Decrement();
+
+        if (TotalXp != oldXp || TotalHonor != oldHonor)
+            AddDomainEvent(new UserReputationChangedDomainEvent(UserId, TotalXp, CurrentLevel, TotalHonor, utcNow));
+
+        return Result.Success();
+    }
+
     public Result RecordRating(int score)
     {
         if (score is < 1 or > 5)
