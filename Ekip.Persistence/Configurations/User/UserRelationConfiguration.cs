@@ -18,6 +18,14 @@ public sealed class UserRelationConfiguration : IEntityTypeConfiguration<UserRel
         builder.Property(x => x.Status)
             .IsRequired();
 
+        builder.Property<Guid>("PairUserA")
+            .HasColumnName("pair_user_a")
+            .HasComputedColumnSql("LEAST(requester_id, receiver_id)", stored: true);
+
+        builder.Property<Guid>("PairUserB")
+            .HasColumnName("pair_user_b")
+            .HasComputedColumnSql("GREATEST(requester_id, receiver_id)", stored: true);
+
         builder.HasOne<UserAccount>()
             .WithMany()
             .HasForeignKey(x => x.RequesterId)
@@ -28,9 +36,14 @@ public sealed class UserRelationConfiguration : IEntityTypeConfiguration<UserRel
             .HasForeignKey(x => x.ReceiverId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        // Prevent duplicate relation records between the same pair
-        builder.HasIndex(x => new { x.RequesterId, x.ReceiverId }).IsUnique();
-        builder.HasIndex(x => new { x.RequesterId, x.Status });
-        builder.HasIndex(x => new { x.ReceiverId, x.Status });
+        // Enforce order-independent uniqueness for any pair of users (A,B) == (B,A)
+        builder.HasIndex("PairUserA", "PairUserB").IsUnique();
+
+        // Keyset pagination covering indexes for outgoing/incoming lists and accepted friends
+        builder.HasIndex(x => new { x.RequesterId, x.Status, x.UpdatedAtUtc, x.Id })
+            .IsDescending(false, false, true, true);
+
+        builder.HasIndex(x => new { x.ReceiverId, x.Status, x.UpdatedAtUtc, x.Id })
+            .IsDescending(false, false, true, true);
     }
 }

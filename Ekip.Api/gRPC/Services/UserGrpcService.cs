@@ -102,7 +102,9 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
             FirstName = dto.FirstName,
             LastName = dto.LastName,
             UserGender = (int)dto.UserGender,
-            BirthDate = dto.BirthDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            BirthDate = profileWithRelation.RelationStatus == ViewerRelationStatus.Self
+                ? dto.BirthDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                : string.Empty,
             IsFaceVerified = dto.IsFaceVerified,
             IsNationalIdVerified = dto.IsNationalIdVerified,
             IsSearchable = dto.IsSearchable,

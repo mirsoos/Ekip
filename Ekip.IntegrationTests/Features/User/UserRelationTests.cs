@@ -391,4 +391,49 @@ public sealed class UserRelationTests(IntegrationTestWebAppFactory factory)
             headers: AuthHeaders(tokenOwner));
         Assert.Equal(2, selfFriends.Items.Count);
     }
+
+    [Fact]
+    public async Task GetUserFriends_WhenBlockedInEitherDirection_ShouldDenyAccess()
+    {
+        using var channel = CreateGrpcChannel();
+        var userClient = new UserGrpc.UserGrpcClient(channel);
+        var relationClient = new UserRelationGrpc.UserRelationGrpcClient(channel);
+
+        var (userA, tokenA) = await RegisterAndLoginTestUserAsync(userClient, "blk_fr_a");
+        var (userB, tokenB) = await RegisterAndLoginTestUserAsync(userClient, "blk_fr_b");
+
+        await relationClient.BlockUserAsync(
+            new BlockUserGrpcRequest { TargetUserId = userB.ToString("D") },
+            headers: AuthHeaders(tokenA));
+
+        var blockedByMeEx = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            await relationClient.GetUserFriendsAsync(
+                new GetUserFriendsGrpcRequest { TargetUserId = userB.ToString("D"), PageSize = 10 },
+                headers: AuthHeaders(tokenA));
+        });
+        AssertRpcError(blockedByMeEx, StatusCode.PermissionDenied, "USER.TARGET_USER_BLOCKED");
+
+        var blockedByTargetEx = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            await relationClient.GetUserFriendsAsync(
+                new GetUserFriendsGrpcRequest { TargetUserId = userA.ToString("D"), PageSize = 10 },
+                headers: AuthHeaders(tokenB));
+        });
+        AssertRpcError(blockedByTargetEx, StatusCode.PermissionDenied, "USER.BLOCKED_BY_USER");
+
+        await relationClient.UnblockUserAsync(
+            new UnblockUserGrpcRequest { TargetUserId = userB.ToString("D") },
+            headers: AuthHeaders(tokenA));
+
+        var afterUnblockA = await relationClient.GetUserFriendsAsync(
+            new GetUserFriendsGrpcRequest { TargetUserId = userB.ToString("D"), PageSize = 10 },
+            headers: AuthHeaders(tokenA));
+        Assert.Empty(afterUnblockA.Items);
+
+        var afterUnblockB = await relationClient.GetUserFriendsAsync(
+            new GetUserFriendsGrpcRequest { TargetUserId = userA.ToString("D"), PageSize = 10 },
+            headers: AuthHeaders(tokenB));
+        Assert.Empty(afterUnblockB.Items);
+    }
 }

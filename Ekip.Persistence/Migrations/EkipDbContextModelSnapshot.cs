@@ -1568,7 +1568,7 @@ namespace Ekip.Persistence.Migrations
                             Id = new Guid("10000000-0000-7000-8000-000000000001"),
                             Code = "first_ekip_created",
                             ConditionType = 2,
-                            CreatedAtUtc = new DateTime(2026, 12, 7, 0, 0, 0, DateTimeKind.Utc),
+                            CreatedAtUtc = new DateTime(2026, 12, 7, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Created your very first Ekip.",
                             IconKey = "badge_first_ekip",
                             IsActive = true,
@@ -1582,7 +1582,7 @@ namespace Ekip.Persistence.Migrations
                             Id = new Guid("10000000-0000-7000-8000-000000000002"),
                             Code = "ekip_explorer",
                             ConditionType = 2,
-                            CreatedAtUtc = new DateTime(2026, 12, 7, 0, 0, 0, DateTimeKind.Utc),
+                            CreatedAtUtc = new DateTime(2026, 12, 7, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Completed 3 Ekips with the community.",
                             IconKey = "badge_explorer",
                             IsActive = true,
@@ -1596,7 +1596,7 @@ namespace Ekip.Persistence.Migrations
                             Id = new Guid("10000000-0000-7000-8000-000000000003"),
                             Code = "verified_member",
                             ConditionType = 2,
-                            CreatedAtUtc = new DateTime(2026, 12, 7, 0, 0, 0, DateTimeKind.Utc),
+                            CreatedAtUtc = new DateTime(2026, 12, 7, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Completed face verification.",
                             IconKey = "badge_verified",
                             IsActive = true,
@@ -1610,7 +1610,7 @@ namespace Ekip.Persistence.Migrations
                             Id = new Guid("10000000-0000-7000-8000-000000000004"),
                             Code = "rising_star",
                             ConditionType = 3,
-                            CreatedAtUtc = new DateTime(2026, 12, 7, 0, 0, 0, DateTimeKind.Utc),
+                            CreatedAtUtc = new DateTime(2026, 12, 7, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Reached Level 3.",
                             IconKey = "badge_rising_star",
                             IsActive = true,
@@ -1713,7 +1713,7 @@ namespace Ekip.Persistence.Migrations
                         {
                             Id = new Guid("20000000-0000-7000-8000-000000000001"),
                             Code = "daily_create_ekip",
-                            CreatedAtUtc = new DateTime(2026, 12, 7, 0, 0, 0, DateTimeKind.Utc),
+                            CreatedAtUtc = new DateTime(2026, 12, 7, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Create an Ekip today.",
                             IsActive = true,
                             Recurrence = 2,
@@ -1728,7 +1728,7 @@ namespace Ekip.Persistence.Migrations
                         {
                             Id = new Guid("20000000-0000-7000-8000-000000000002"),
                             Code = "weekly_complete_ekip",
-                            CreatedAtUtc = new DateTime(2026, 12, 7, 0, 0, 0, DateTimeKind.Utc),
+                            CreatedAtUtc = new DateTime(2026, 12, 7, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Complete 2 Ekips this week.",
                             IsActive = true,
                             Recurrence = 3,
@@ -1743,7 +1743,7 @@ namespace Ekip.Persistence.Migrations
                         {
                             Id = new Guid("20000000-0000-7000-8000-000000000003"),
                             Code = "onetime_face_verify",
-                            CreatedAtUtc = new DateTime(2026, 12, 7, 0, 0, 0, DateTimeKind.Utc),
+                            CreatedAtUtc = new DateTime(2026, 12, 7, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Complete face verification to earn a trusted badge.",
                             IsActive = true,
                             Recurrence = 1,
@@ -1755,6 +1755,75 @@ namespace Ekip.Persistence.Migrations
                             Title = "Verify Your Identity",
                             TriggerEventType = 12
                         });
+                });
+
+            modelBuilder.Entity("Ekip.Domain.Entities.Gamification.ReputationLedger", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("description");
+
+                    b.Property<int>("EventType")
+                        .HasColumnType("integer")
+                        .HasColumnName("event_type");
+
+                    b.Property<int>("HonorBalanceAfter")
+                        .HasColumnType("integer")
+                        .HasColumnName("honor_balance_after");
+
+                    b.Property<int>("HonorDelta")
+                        .HasColumnType("integer")
+                        .HasColumnName("honor_delta");
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<Guid?>("ReferenceEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reference_entity_id");
+
+                    b.Property<string>("ReferenceEntityType")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("reference_entity_type");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<int>("XpBalanceAfter")
+                        .HasColumnType("integer")
+                        .HasColumnName("xp_balance_after");
+
+                    b.Property<int>("XpDelta")
+                        .HasColumnType("integer")
+                        .HasColumnName("xp_delta");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reputation_ledger");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_reputation_ledger_idempotency_key");
+
+                    b.HasIndex("UserId", "CreatedAtUtc")
+                        .HasDatabaseName("ix_reputation_ledger_user_id_created_at_utc");
+
+                    b.ToTable("reputation_ledger", (string)null);
                 });
 
             modelBuilder.Entity("Ekip.Domain.Entities.Gamification.UserBadge", b =>
@@ -1799,6 +1868,53 @@ namespace Ekip.Persistence.Migrations
                         .HasDatabaseName("ix_user_badge_user_id_unlocked_at_utc");
 
                     b.ToTable("user_badge", (string)null);
+                });
+
+            modelBuilder.Entity("Ekip.Domain.Entities.Gamification.UserGamificationSummary", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<int>("CurrentLevel")
+                        .HasColumnType("integer")
+                        .HasColumnName("current_level");
+
+                    b.Property<int>("NextLevelXp")
+                        .HasColumnType("integer")
+                        .HasColumnName("next_level_xp");
+
+                    b.Property<decimal>("PublicScore")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("numeric(4,2)")
+                        .HasColumnName("public_score");
+
+                    b.Property<int>("RatingScoresSum")
+                        .HasColumnType("integer")
+                        .HasColumnName("rating_scores_sum");
+
+                    b.Property<int>("RatingsCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("ratings_count");
+
+                    b.Property<int>("TotalHonor")
+                        .HasColumnType("integer")
+                        .HasColumnName("total_honor");
+
+                    b.Property<int>("TotalXp")
+                        .HasColumnType("integer")
+                        .HasColumnName("total_xp");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("UserId")
+                        .HasName("pk_user_gamification_summary");
+
+                    b.ToTable("user_gamification_summary", (string)null);
                 });
 
             modelBuilder.Entity("Ekip.Domain.Entities.Gamification.UserMissionProgress", b =>
@@ -1873,122 +1989,6 @@ namespace Ekip.Persistence.Migrations
                         .HasDatabaseName("ix_user_mission_progress_user_id_mission_id_period_key");
 
                     b.ToTable("user_mission_progress", (string)null);
-                });
-
-            modelBuilder.Entity("Ekip.Domain.Entities.Gamification.ReputationLedger", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<Guid?>("ActorId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("actor_id");
-
-                    b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at_utc");
-
-                    b.Property<string>("Description")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
-                        .HasColumnName("description");
-
-                    b.Property<int>("EventType")
-                        .HasColumnType("integer")
-                        .HasColumnName("event_type");
-
-                    b.Property<int>("HonorBalanceAfter")
-                        .HasColumnType("integer")
-                        .HasColumnName("honor_balance_after");
-
-                    b.Property<int>("HonorDelta")
-                        .HasColumnType("integer")
-                        .HasColumnName("honor_delta");
-
-                    b.Property<Guid>("IdempotencyKey")
-                        .HasColumnType("uuid")
-                        .HasColumnName("idempotency_key");
-
-                    b.Property<Guid?>("ReferenceEntityId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("reference_entity_id");
-
-                    b.Property<string>("ReferenceEntityType")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
-                        .HasColumnName("reference_entity_type");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("user_id");
-
-                    b.Property<int>("XpBalanceAfter")
-                        .HasColumnType("integer")
-                        .HasColumnName("xp_balance_after");
-
-                    b.Property<int>("XpDelta")
-                        .HasColumnType("integer")
-                        .HasColumnName("xp_delta");
-
-                    b.HasKey("Id")
-                        .HasName("pk_reputation_ledger");
-
-                    b.HasIndex("IdempotencyKey")
-                        .IsUnique()
-                        .HasDatabaseName("ix_reputation_ledger_idempotency_key");
-
-                    b.HasIndex("UserId", "CreatedAtUtc")
-                        .HasDatabaseName("ix_reputation_ledger_user_id_created_at_utc");
-
-                    b.ToTable("reputation_ledger", (string)null);
-                });
-
-            modelBuilder.Entity("Ekip.Domain.Entities.Gamification.UserGamificationSummary", b =>
-                {
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("user_id");
-
-                    b.Property<int>("CurrentLevel")
-                        .HasColumnType("integer")
-                        .HasColumnName("current_level");
-
-                    b.Property<int>("NextLevelXp")
-                        .HasColumnType("integer")
-                        .HasColumnName("next_level_xp");
-
-                    b.Property<decimal>("PublicScore")
-                        .HasPrecision(4, 2)
-                        .HasColumnType("numeric(4,2)")
-                        .HasColumnName("public_score");
-
-                    b.Property<int>("RatingScoresSum")
-                        .HasColumnType("integer")
-                        .HasColumnName("rating_scores_sum");
-
-                    b.Property<int>("RatingsCount")
-                        .HasColumnType("integer")
-                        .HasColumnName("ratings_count");
-
-                    b.Property<int>("TotalHonor")
-                        .HasColumnType("integer")
-                        .HasColumnName("total_honor");
-
-                    b.Property<int>("TotalXp")
-                        .HasColumnType("integer")
-                        .HasColumnName("total_xp");
-
-                    b.Property<uint>("Version")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("UserId")
-                        .HasName("pk_user_gamification_summary");
-
-                    b.ToTable("user_gamification_summary", (string)null);
                 });
 
             modelBuilder.Entity("Ekip.Domain.Entities.Location.City", b =>
@@ -3443,6 +3443,18 @@ namespace Ekip.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at_utc");
 
+                    b.Property<Guid>("PairUserA")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("uuid")
+                        .HasColumnName("pair_user_a")
+                        .HasComputedColumnSql("LEAST(requester_id, receiver_id)", true);
+
+                    b.Property<Guid>("PairUserB")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("uuid")
+                        .HasColumnName("pair_user_b")
+                        .HasComputedColumnSql("GREATEST(requester_id, receiver_id)", true);
+
                     b.Property<Guid>("ReceiverId")
                         .HasColumnType("uuid")
                         .HasColumnName("receiver_id");
@@ -3468,15 +3480,17 @@ namespace Ekip.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_user_relation");
 
-                    b.HasIndex("ReceiverId", "Status")
-                        .HasDatabaseName("ix_user_relation_receiver_id_status");
-
-                    b.HasIndex("RequesterId", "ReceiverId")
+                    b.HasIndex("PairUserA", "PairUserB")
                         .IsUnique()
-                        .HasDatabaseName("ix_user_relation_requester_id_receiver_id");
+                        .HasDatabaseName("ix_user_relation_pair_user_a_pair_user_b");
 
-                    b.HasIndex("RequesterId", "Status")
-                        .HasDatabaseName("ix_user_relation_requester_id_status");
+                    b.HasIndex("ReceiverId", "Status", "UpdatedAtUtc", "Id")
+                        .IsDescending(false, false, true, true)
+                        .HasDatabaseName("ix_user_relation_receiver_id_status_updated_at_utc_id");
+
+                    b.HasIndex("RequesterId", "Status", "UpdatedAtUtc", "Id")
+                        .IsDescending(false, false, true, true)
+                        .HasDatabaseName("ix_user_relation_requester_id_status_updated_at_utc_id");
 
                     b.ToTable("user_relation", (string)null);
                 });
@@ -3980,6 +3994,16 @@ namespace Ekip.Persistence.Migrations
                         .HasConstraintName("fk_mission_badge_reward_badge_id");
                 });
 
+            modelBuilder.Entity("Ekip.Domain.Entities.Gamification.ReputationLedger", b =>
+                {
+                    b.HasOne("Ekip.Domain.Entities.User.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reputation_ledger_user_account_user_id");
+                });
+
             modelBuilder.Entity("Ekip.Domain.Entities.Gamification.UserBadge", b =>
                 {
                     b.HasOne("Ekip.Domain.Entities.Gamification.Badge", null)
@@ -3995,33 +4019,6 @@ namespace Ekip.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_user_badge_user_account_user_id");
-                });
-
-            modelBuilder.Entity("Ekip.Domain.Entities.Gamification.UserMissionProgress", b =>
-                {
-                    b.HasOne("Ekip.Domain.Entities.Gamification.Mission", null)
-                        .WithMany()
-                        .HasForeignKey("MissionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_user_mission_progress_mission_mission_id");
-
-                    b.HasOne("Ekip.Domain.Entities.User.UserAccount", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_user_mission_progress_user_account_user_id");
-                });
-
-            modelBuilder.Entity("Ekip.Domain.Entities.Gamification.ReputationLedger", b =>
-                {
-                    b.HasOne("Ekip.Domain.Entities.User.UserAccount", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_reputation_ledger_user_account_user_id");
                 });
 
             modelBuilder.Entity("Ekip.Domain.Entities.Gamification.UserGamificationSummary", b =>
@@ -4058,6 +4055,23 @@ namespace Ekip.Persistence.Migrations
                         });
 
                     b.Navigation("AggregatedCounters");
+                });
+
+            modelBuilder.Entity("Ekip.Domain.Entities.Gamification.UserMissionProgress", b =>
+                {
+                    b.HasOne("Ekip.Domain.Entities.Gamification.Mission", null)
+                        .WithMany()
+                        .HasForeignKey("MissionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_mission_progress_mission_mission_id");
+
+                    b.HasOne("Ekip.Domain.Entities.User.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_mission_progress_user_account_user_id");
                 });
 
             modelBuilder.Entity("Ekip.Domain.Entities.Location.City", b =>

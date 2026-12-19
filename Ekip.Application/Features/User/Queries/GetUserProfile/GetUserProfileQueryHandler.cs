@@ -42,6 +42,12 @@ internal sealed class GetUserProfileQueryHandler(
         if (relationStatus == ViewerRelationStatus.BlockedByTarget)
             return UserErrors.BlockedByUser;
 
-        return new UserProfileWithRelationDto(profile, relationStatus);
+        var visibleProfile = profile with
+        {
+            LastSeenAtUtc = profile.ShowLastSeen ? profile.LastSeenAtUtc : null,
+            SocialLinks = profile.ShowContacts ? profile.SocialLinks : []
+        };
+
+        return new UserProfileWithRelationDto(visibleProfile, relationStatus);
     }
 }

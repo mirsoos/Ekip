@@ -158,8 +158,8 @@ internal sealed class UserQueries(ISqlConnectionFactory connectionFactory) : IUs
             receiver_id AS ReceiverId,
             status AS Status
         FROM user_relation
-        WHERE (requester_id = @ViewerUserId AND receiver_id = @TargetUserId)
-           OR (requester_id = @TargetUserId AND receiver_id = @ViewerUserId)
+        WHERE pair_user_a = LEAST(@ViewerUserId, @TargetUserId)
+          AND pair_user_b = GREATEST(@ViewerUserId, @TargetUserId)
         LIMIT 1;
         """;
 
@@ -198,7 +198,7 @@ internal sealed class UserQueries(ISqlConnectionFactory connectionFactory) : IUs
 
     private const string GetUserFriendsSql = """
         SELECT
-            r.id AS RelationId,
+            sub.relation_id AS RelationId,
             u.id AS UserId,
             u.username AS Username,
             p.first_name AS FirstName,
@@ -206,27 +206,47 @@ internal sealed class UserQueries(ISqlConnectionFactory connectionFactory) : IUs
             p.avatar_asset_id AS AvatarAssetId,
             u.is_face_verified AS IsFaceVerified,
             u.is_national_id_verified AS IsNationalIdVerified,
-            COALESCE(r.updated_at_utc, r.created_at_utc) AS EventAtUtc
-        FROM user_relation r
-        INNER JOIN user_account u
-            ON u.id = CASE
-                WHEN r.requester_id = @TargetUserId THEN r.receiver_id
-                ELSE r.requester_id
-            END
+            sub.event_at_utc AS EventAtUtc
+        FROM (
+            (
+                SELECT
+                    r.id AS relation_id,
+                    r.receiver_id AS friend_id,
+                    COALESCE(r.updated_at_utc, r.created_at_utc) AS event_at_utc
+                FROM user_relation r
+                WHERE r.requester_id = @TargetUserId
+                  AND r.status = @AcceptedStatus
+                  AND (CAST(@CursorTimestamp AS timestamptz) IS NULL OR (
+                        COALESCE(r.updated_at_utc, r.created_at_utc) < CAST(@CursorTimestamp AS timestamptz)
+                        OR (COALESCE(r.updated_at_utc, r.created_at_utc) = CAST(@CursorTimestamp AS timestamptz) AND r.id < CAST(@CursorId AS uuid))
+                      ))
+                ORDER BY COALESCE(r.updated_at_utc, r.created_at_utc) DESC, r.id DESC
+            )
+            UNION ALL
+            (
+                SELECT
+                    r.id AS relation_id,
+                    r.requester_id AS friend_id,
+                    COALESCE(r.updated_at_utc, r.created_at_utc) AS event_at_utc
+                FROM user_relation r
+                WHERE r.receiver_id = @TargetUserId
+                  AND r.status = @AcceptedStatus
+                  AND (CAST(@CursorTimestamp AS timestamptz) IS NULL OR (
+                        COALESCE(r.updated_at_utc, r.created_at_utc) < CAST(@CursorTimestamp AS timestamptz)
+                        OR (COALESCE(r.updated_at_utc, r.created_at_utc) = CAST(@CursorTimestamp AS timestamptz) AND r.id < CAST(@CursorId AS uuid))
+                      ))
+                ORDER BY COALESCE(r.updated_at_utc, r.created_at_utc) DESC, r.id DESC
+            )
+        ) sub
+        INNER JOIN user_account u ON u.id = sub.friend_id
         INNER JOIN user_profile p ON p.user_id = u.id
-        WHERE (r.requester_id = @TargetUserId OR r.receiver_id = @TargetUserId)
-          AND r.status = @AcceptedStatus
-          AND u.is_deleted = false
+        WHERE u.is_deleted = false
           AND (CAST(@SearchPattern AS text) IS NULL OR (
                 u.username ILIKE CAST(@SearchPattern AS text)
                 OR p.first_name ILIKE CAST(@SearchPattern AS text)
                 OR p.last_name ILIKE CAST(@SearchPattern AS text)
               ))
-          AND (CAST(@CursorTimestamp AS timestamptz) IS NULL OR (
-                COALESCE(r.updated_at_utc, r.created_at_utc) < CAST(@CursorTimestamp AS timestamptz)
-                OR (COALESCE(r.updated_at_utc, r.created_at_utc) = CAST(@CursorTimestamp AS timestamptz) AND r.id < CAST(@CursorId AS uuid))
-              ))
-        ORDER BY COALESCE(r.updated_at_utc, r.created_at_utc) DESC, r.id DESC
+        ORDER BY sub.event_at_utc DESC, sub.relation_id DESC
         LIMIT @FetchLimit;
         """;
 

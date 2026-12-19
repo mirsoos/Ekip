@@ -40,6 +40,9 @@ internal sealed class GetUserFriendsQueryHandler(
             if (relationStatus == ViewerRelationStatus.BlockedByTarget)
                 return UserErrors.BlockedByUser;
 
+            if (relationStatus == ViewerRelationStatus.BlockedByMe)
+                return UserErrors.TargetUserBlocked;
+
             if (!targetProfile.ShowContacts)
                 return UserErrors.ContactsHidden;
         }

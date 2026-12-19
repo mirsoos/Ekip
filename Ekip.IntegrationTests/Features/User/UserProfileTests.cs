@@ -1,8 +1,14 @@
 ﻿using Ekip.Api.Grpc.User;
+using Ekip.Application.Caching;
+using Ekip.Application.Interfaces;
+using Ekip.Domain.Entities.User;
 using Ekip.Domain.Enums.User;
 using Ekip.IntegrationTests.Infrastructure;
+using Ekip.Persistence.Context;
 using Grpc.Core;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using Microsoft.EntityFrameworkCore;
 
 namespace Ekip.IntegrationTests.Features.User;
 
@@ -139,5 +145,63 @@ public sealed class UserProfileTests(IntegrationTestWebAppFactory factory)
             }, headers: AuthHeaders(token));
         });
         AssertRpcError(invalidNameEx, StatusCode.InvalidArgument, "USER.INVALID_FIRST_NAME");
+    }
+
+    [Fact]
+    public async Task GetUserProfile_PrivacyMasking_ShouldHideSensitiveFieldsForOtherViewers_WithoutCorruptingCache()
+    {
+        using var channel = CreateGrpcChannel();
+        var userClient = new UserGrpc.UserGrpcClient(channel);
+
+        var (ownerId, ownerToken) = await RegisterAndLoginTestUserAsync(userClient, "priv_owner");
+        var (_, viewerToken) = await RegisterAndLoginTestUserAsync(userClient, "priv_viewer");
+
+        await userClient.UpdateUserSocialLinksAsync(new UpdateUserSocialLinksGrpcRequest
+        {
+            SocialLinks =
+            {
+                new SocialLinkGrpcDto { Platform = "github", Url = "https://github.com/ekipdev" },
+                new SocialLinkGrpcDto { Platform = "linkedin", Url = "https://linkedin.com/in/ekipdev" }
+            }
+        }, headers: AuthHeaders(ownerToken));
+
+        var lastSeenUtc = new DateTime(2025, 1, 15, 12, 0, 0, DateTimeKind.Utc);
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+            await db.Set<UserProfile>()
+                .Where(p => p.UserId == ownerId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(p => p.LastSeenAtUtc, lastSeenUtc)
+                    .SetProperty(p => p.ShowLastSeen, false)
+                    .SetProperty(p => p.ShowContacts, false));
+
+            var cache = scope.ServiceProvider.GetRequiredService<ICacheService>();
+            await cache.RemoveAsync(RedisSchemaKey.UserProfile(ownerId));
+        }
+
+        // Owner reads first to populate the shared Redis cache with full profile data
+        var selfFirst = await userClient.GetUserProfileAsync(
+            new GetUserProfileGrpcRequest { UserId = ownerId.ToString("D") },
+            headers: AuthHeaders(ownerToken));
+        Assert.NotEmpty(selfFirst.BirthDate);
+        Assert.NotNull(selfFirst.LastSeenAtUtc);
+        Assert.Equal(2, selfFirst.SocialLinks.Count);
+
+        // Another viewer reads from the same cached entry and must receive masked fields
+        var viewerRead = await userClient.GetUserProfileAsync(
+            new GetUserProfileGrpcRequest { UserId = ownerId.ToString("D") },
+            headers: AuthHeaders(viewerToken));
+        Assert.Equal(string.Empty, viewerRead.BirthDate);
+        Assert.Null(viewerRead.LastSeenAtUtc);
+        Assert.Empty(viewerRead.SocialLinks);
+
+        // Owner reads again to confirm the cached object was never mutated
+        var selfSecond = await userClient.GetUserProfileAsync(
+            new GetUserProfileGrpcRequest { UserId = ownerId.ToString("D") },
+            headers: AuthHeaders(ownerToken));
+        Assert.NotEmpty(selfSecond.BirthDate);
+        Assert.NotNull(selfSecond.LastSeenAtUtc);
+        Assert.Equal(2, selfSecond.SocialLinks.Count);
     }
 }

@@ -1,18 +1,6 @@
 ﻿using Ekip.Domain.Enums.User;
 
 namespace Ekip.Application.DTOs.User;
-
-public sealed record MoodWidgetDto(
-    string? MoodEmoji,
-    string? MoodDescription,
-    string? MoodColor,
-    DateTime CreatedAtUtc);
-
-public sealed record SocialLinkDto(
-    string Platform,
-    string Url,
-    DateTime LinkedAtUtc);
-
 public sealed record UserProfileDto(
     Guid UserId,
     string Username,
@@ -41,7 +29,3 @@ public sealed record UserProfileDto(
     decimal PublicScore,
     int RatingsCount,
     DateTime CreatedAtUtc);
-
-public sealed record UserProfileWithRelationDto(
-    UserProfileDto Profile,
-    ViewerRelationStatus RelationStatus);
