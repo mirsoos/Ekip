@@ -221,14 +221,26 @@ public sealed class EkipFeedAndDetailsTests(IntegrationTestWebAppFactory factory
         var (_, host2Token) = await RegisterAndLoginTestUserAsync(userClient, "feed_h2");
         var (_, host3Token) = await RegisterAndLoginTestUserAsync(userClient, "feed_h3");
 
-        var unmoderatedId = await CreateEkipHelperAsync(ekipClient, host1Token, shirazCityId, "Pending AI Ekip", EkipCategory.Entertainment, 29.5920, 52.5837, false, 2);
-        var rejectedId = await CreateEkipHelperAsync(ekipClient, host1Token, shirazCityId, "Rejected Ekip", EkipCategory.Entertainment, 29.5920, 52.5837, false, 2);
+        var unmoderatedId = await CreateEkipHelperAsync(ekipClient, host1Token, shirazCityId, "Pending AI Ekip toxic-escalate", EkipCategory.Entertainment, 29.5920, 52.5837, false, 2);
+        var rejectedId = await CreateEkipHelperAsync(ekipClient, host1Token, shirazCityId, "Rejected Ekip toxic-reject", EkipCategory.Entertainment, 29.5920, 52.5837, false, 2);
         var expiredId = await CreateEkipHelperAsync(ekipClient, host1Token, shirazCityId, "Expired Deadline Ekip", EkipCategory.Entertainment, 29.5920, 52.5837, false, 2);
 
         var nearPrivateId = await CreateEkipHelperAsync(ekipClient, host2Token, shirazCityId, "Near Private Meetup", EkipCategory.Entertainment, 29.5938, 52.5837, true, 2);
         var midEducationId = await CreateEkipHelperAsync(ekipClient, host2Token, shirazCityId, "Mid Education Meetup", EkipCategory.Education, 29.6026, 52.5837, false, 3);
         var outerRadiusId = await CreateEkipHelperAsync(ekipClient, host2Token, shirazCityId, "Outer 2.8km Meetup", EkipCategory.Entertainment, 29.6170, 52.5837, false, 4);
         var far15KmId = await CreateEkipHelperAsync(ekipClient, host3Token, shirazCityId, "Far 15km Meetup", EkipCategory.Entertainment, 29.7270, 52.5837, false, 5);
+
+        var moderated = await WaitUntilAsync(async () =>
+        {
+            using var scope = Factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+            var pendingCount = await db.Set<EkipEntity>()
+                .CountAsync(e =>
+                    (e.Id == unmoderatedId || e.Id == rejectedId) &&
+                    e.ModerationStatus == EkipModerationStatus.PendingByAI);
+            return pendingCount == 0;
+        }, TimeSpan.FromSeconds(15));
+        Assert.True(moderated, "Timed out waiting for EkipTextModerationConsumer.");
 
         var nowUtc = DateTime.UtcNow;
         using (var scope = Factory.Services.CreateScope())

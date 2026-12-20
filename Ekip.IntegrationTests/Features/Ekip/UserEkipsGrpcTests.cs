@@ -24,10 +24,23 @@ public sealed class UserEkipsGrpcTests(IntegrationTestWebAppFactory factory)
         var (_, viewerToken) = await RegisterAndLoginTestUserAsync(userClient, "user_ekips_viewer");
         var cityId = await GetOrCreateTestCityIdAsync();
 
-        var ekip1Id = await CreateSampleEkipAsync(ekipClient, hostToken, cityId, "Coffee Meetup 1");
-        var ekip2Id = await CreateSampleEkipAsync(ekipClient, hostToken, cityId, "Coffee Meetup 2");
+        // Trigger deterministic escalation so both ekips stay hidden from other viewers until approved
+        var ekip1Id = await CreateSampleEkipAsync(ekipClient, hostToken, cityId, "Coffee Meetup 1 toxic-escalate");
+        var ekip2Id = await CreateSampleEkipAsync(ekipClient, hostToken, cityId, "Coffee Meetup 2 toxic-escalate");
 
-        // 1. Owner sees both PendingByAI ekips
+        var escalated = await WaitUntilAsync(async () =>
+        {
+            using var scope = Factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+            var count = await db.Set<Domain.Entities.Ekip.Ekip>()
+                .CountAsync(e =>
+                    (e.Id == ekip1Id || e.Id == ekip2Id) &&
+                    e.ModerationStatus == EkipModerationStatus.EscalatedToAdmin);
+            return count == 2;
+        }, TimeSpan.FromSeconds(15));
+        Assert.True(escalated, "Timed out waiting for EkipTextModerationConsumer.");
+
+        // 1. Owner sees both EscalatedToAdmin ekips
         var ownerList = await ekipClient.GetUserEkipsAsync(new GetUserEkipsGrpcRequest
         {
             TargetUserId = hostId.ToString("D"),
@@ -38,10 +51,10 @@ public sealed class UserEkipsGrpcTests(IntegrationTestWebAppFactory factory)
         Assert.All(ownerList.Items, item =>
         {
             Assert.Equal((int)EkipRole.Host, item.MemberRole);
-            Assert.Equal((int)EkipModerationStatus.PendingByAI, item.ModerationStatus);
+            Assert.Equal((int)EkipModerationStatus.EscalatedToAdmin, item.ModerationStatus);
         });
 
-        // 2. Other viewer does NOT see PendingByAI ekips
+        // 2. Other viewer does NOT see unapproved ekips
         var viewerBeforeApprove = await ekipClient.GetUserEkipsAsync(new GetUserEkipsGrpcRequest
         {
             TargetUserId = hostId.ToString("D"),

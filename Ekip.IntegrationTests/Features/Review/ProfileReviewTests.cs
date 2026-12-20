@@ -275,18 +275,22 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
             EkipId = ekipId.ToString("D"),
             TargetUserId = host.Id.ToString("D"),
             Score = 1,
-            CommentText = "Great meetup overall, slight delay at start."
+            CommentText = "Great meetup overall, toxic-escalate slight delay at start."
         }, headers: AuthHeaders(checkedIn.Token));
         var review2Id = Guid.Parse(res2.ReviewId);
 
-        await Task.Delay(1500);
+        var escalatedReview = await WaitUntilAsync(async () =>
+        {
+            using var scope = Factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+            return await db.Set<ProfileReview>()
+                .AnyAsync(r => r.Id == review2Id && r.ModerationStatus == ProfileReviewModerationStatus.EscalatedToAdmin);
+        }, TimeSpan.FromSeconds(15));
+        Assert.True(escalatedReview, "Timed out waiting for ProfileReviewTextModerationConsumer.");
 
         using (var scope = Factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
-            var pendingReview = await db.Set<ProfileReview>().SingleAsync(r => r.Id == review2Id);
-            Assert.Equal(ProfileReviewModerationStatus.PendingByAI, pendingReview.ModerationStatus);
-
             var hostSummaryBeforeModeration = await db.Set<UserGamificationSummary>().SingleAsync(s => s.UserId == host.Id);
             Assert.Equal(0, hostSummaryBeforeModeration.RatingsCount);
             Assert.Equal(0m, hostSummaryBeforeModeration.PublicScore);
@@ -299,11 +303,7 @@ public sealed class ProfileReviewTests(IntegrationTestWebAppFactory factory)
             var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
 
             var review = await db.Set<ProfileReview>().SingleAsync(r => r.Id == review2Id);
-            var modResult = review.ApplyAiModerationResult(
-                toxicityScore: 0.08m,
-                approveThreshold: 0.30m,
-                rejectThreshold: 0.70m,
-                utcNow: DateTime.UtcNow);
+            var modResult = review.ModerateByAdmin(approve: true, utcNow: DateTime.UtcNow);
 
             Assert.True(modResult.IsSuccess);
             await uow.SaveChangesAsync();
