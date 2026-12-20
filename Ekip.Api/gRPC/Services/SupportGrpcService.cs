@@ -112,6 +112,7 @@ public sealed class SupportGrpcService(ISender sender) : SupportGrpc.SupportGrpc
         return new SupportActionGrpcResponse { Success = true };
     }
 
+    [Authorize]
     public override async Task<GetUserTicketsGrpcResponse> GetUserTickets(
         GetUserTicketsGrpcRequest request,
         ServerCallContext context)

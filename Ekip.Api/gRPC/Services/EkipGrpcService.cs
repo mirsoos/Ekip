@@ -311,6 +311,7 @@ public sealed class EkipGrpcService(ISender sender) : EkipGrpc.EkipGrpcBase
         return response;
     }
 
+    [Authorize]
     public override async Task<GetUserEkipsGrpcResponse> GetUserEkips(
         GetUserEkipsGrpcRequest request,
         ServerCallContext context)
