@@ -16,7 +16,8 @@ internal sealed class SendAiMessageCommandHandler(
     IAiQueries aiQueries,
     IAiCompanionService aiCompanionService,
     ICacheService cacheService,
-    IUnitOfWork unitOfWork) : ICommandHandler<SendAiMessageCommand, SendAiMessageResultDto>
+    IUnitOfWork unitOfWork,
+    TimeProvider timeProvider) : ICommandHandler<SendAiMessageCommand, SendAiMessageResultDto>
 {
     private const int DefaultDailyQuota = 10;
     private const int HistoryWindowSize = 12;
@@ -74,7 +75,7 @@ internal sealed class SendAiMessageCommandHandler(
             if (access.UserId != request.UserId)
                 return AiErrors.ConversationAccessDenied;
 
-            var utcNow = DateTime.UtcNow;
+            var utcNow = timeProvider.GetUtcNow().UtcDateTime;
             var quotaContext = await aiQueries.GetUserQuotaAndContextAsync(
                 request.UserId,
                 utcNow,
@@ -95,124 +96,159 @@ internal sealed class SendAiMessageCommandHandler(
             if (!allowed)
                 return AiErrors.DailyQuotaExceeded;
 
-            IReadOnlyList<AiCandidateEkipDto> candidateEkips = [];
-            if (access.ContextMode == AIContextMode.EkipDiscovery)
+            var quotaConsumed = true;
+            try
             {
-                candidateEkips = await aiQueries.FindDiscoveryCandidateEkipsAsync(
-                    quotaContext.CityId,
-                    quotaContext.PersonalityVector,
-                    utcNow,
-                    DiscoveryCandidateLimit,
+                IReadOnlyList<AiCandidateEkipDto> candidateEkips = [];
+                if (access.ContextMode == AIContextMode.EkipDiscovery)
+                {
+                    candidateEkips = await aiQueries.FindDiscoveryCandidateEkipsAsync(
+                        quotaContext.CityId,
+                        quotaContext.PersonalityVector,
+                        utcNow,
+                        DiscoveryCandidateLimit,
+                        cancellationToken);
+                }
+
+                var recentMessages = await conversationRepository.GetRecentMessagesAsync(
+                    access.Id,
+                    HistoryWindowSize,
                     cancellationToken);
-            }
 
-            var recentMessages = await conversationRepository.GetRecentMessagesAsync(
-                access.Id,
-                HistoryWindowSize,
-                cancellationToken);
+                var historyItems = recentMessages
+                    .Select(m => new AiCompanionHistoryItem(m.SentByUser, m.Content))
+                    .ToList();
 
-            var historyItems = recentMessages
-                .Select(m => new AiCompanionHistoryItem(m.SentByUser, m.Content))
-                .ToList();
+                var companionRequest = new AiCompanionRequest(
+                    request.UserId,
+                    access.Id,
+                    access.ContextMode,
+                    request.Content.Trim(),
+                    quotaContext.PersonaSummary,
+                    historyItems,
+                    candidateEkips,
+                    quotaContext.FirstName,
+                    quotaContext.Bio,
+                    quotaContext.JobTitle,
+                    quotaContext.MbtiTypes,
+                    quotaContext.Interests,
+                    quotaContext.TimeZoneId);
 
-            var companionRequest = new AiCompanionRequest(
-                request.UserId,
-                access.Id,
-                access.ContextMode,
-                request.Content.Trim(),
-                quotaContext.PersonaSummary,
-                historyItems,
-                candidateEkips);
+                var replyResult = await aiCompanionService.GenerateReplyAsync(companionRequest, cancellationToken);
+                if (replyResult.IsFailure)
+                    return replyResult.Error;
 
-            var replyResult = await aiCompanionService.GenerateReplyAsync(companionRequest, cancellationToken);
-            if (replyResult.IsFailure)
-            {
-                await cacheService.DecrementFloorZeroAsync(quotaKey, cancellationToken);
-                return replyResult.Error;
-            }
+                var reply = replyResult.Value;
 
-            var reply = replyResult.Value;
+                var validatedSuggestedIds = FilterSuggestedIds(
+                    access.ContextMode,
+                    candidateEkips,
+                    reply.SuggestedEkipIds);
 
-            var userMessageResult = AIMessage.CreateUserMessage(
-                request.ConversationId,
-                request.IdempotencyKey,
-                request.Content);
+                var userMessageResult = AIMessage.CreateUserMessage(
+                    request.ConversationId,
+                    request.IdempotencyKey,
+                    request.Content);
 
-            if (userMessageResult.IsFailure)
-            {
-                await cacheService.DecrementFloorZeroAsync(quotaKey, cancellationToken);
-                return userMessageResult.Error;
-            }
+                if (userMessageResult.IsFailure)
+                    return userMessageResult.Error;
 
-            var assistantMessageResult = AIMessage.CreateAssistantMessage(
-                request.ConversationId,
-                request.IdempotencyKey,
-                reply.Content,
-                reply.TokensUsed,
-                reply.SuggestedEkipIds);
+                var assistantMessageResult = AIMessage.CreateAssistantMessage(
+                    request.ConversationId,
+                    request.IdempotencyKey,
+                    reply.Content,
+                    reply.TokensUsed,
+                    validatedSuggestedIds);
 
-            if (assistantMessageResult.IsFailure)
-            {
-                await cacheService.DecrementFloorZeroAsync(quotaKey, cancellationToken);
-                return assistantMessageResult.Error;
-            }
+                if (assistantMessageResult.IsFailure)
+                    return assistantMessageResult.Error;
 
-            var userMessage = userMessageResult.Value;
-            var assistantMessage = assistantMessageResult.Value;
+                var userMessage = userMessageResult.Value;
+                var assistantMessage = assistantMessageResult.Value;
 
-            var txResult = await unitOfWork.ExecuteInTransactionAsync(async ct =>
-            {
-                var conversation = await conversationRepository.GetForUpdateAsync(request.ConversationId, ct);
-                if (conversation is null)
-                    return Result.Failure(AiErrors.ConversationNotFound);
+                var txResult = await unitOfWork.ExecuteInTransactionAsync(async ct =>
+                {
+                    var conversation = await conversationRepository.GetForUpdateAsync(request.ConversationId, ct);
+                    if (conversation is null)
+                        return Result.Failure(AiErrors.ConversationNotFound);
 
-                if (conversation.UserId != request.UserId)
-                    return Result.Failure(AiErrors.ConversationAccessDenied);
+                    if (conversation.UserId != request.UserId)
+                        return Result.Failure(AiErrors.ConversationAccessDenied);
 
-                if (conversation.IsDeleted)
-                    return Result.Failure(AiErrors.ConversationDeleted);
+                    if (conversation.IsDeleted)
+                        return Result.Failure(AiErrors.ConversationDeleted);
 
-                conversationRepository.AddMessage(userMessage);
-                conversationRepository.AddMessage(assistantMessage);
+                    conversationRepository.AddMessage(userMessage);
+                    conversationRepository.AddMessage(assistantMessage);
 
-                var recordResult = conversation.RecordMessageExchange(
+                    var recordResult = conversation.RecordMessageExchange(
+                        userMessage.Id,
+                        assistantMessage.Id,
+                        reply.TokensUsed,
+                        utcNow,
+                        reply.SuggestedConversationTitle);
+
+                    if (recordResult.IsFailure)
+                        return recordResult;
+
+                    await unitOfWork.SaveChangesAsync(ct);
+                    return Result.Success();
+                }, cancellationToken);
+
+                if (txResult.IsFailure)
+                    return txResult.Error;
+
+                quotaConsumed = false;
+
+                var remainingQuota = Math.Max(0, quotaContext.DailyLimit - (int)currentCount);
+                var responseDto = new SendAiMessageResultDto(
+                    request.ConversationId,
                     userMessage.Id,
                     assistantMessage.Id,
-                    reply.TokensUsed,
-                    utcNow,
-                    reply.SuggestedConversationTitle);
+                    assistantMessage.Content,
+                    assistantMessage.TokensUsed,
+                    assistantMessage.SuggestedEkipIds.ToList(),
+                    remainingQuota,
+                    assistantMessage.CreatedAtUtc);
 
-                if (recordResult.IsFailure)
-                    return recordResult;
+                await cacheService.SetAsync(idempotencyCacheKey, responseDto, IdempotencyTtl, cancellationToken);
 
-                await unitOfWork.SaveChangesAsync(ct);
-                return Result.Success();
-            }, cancellationToken);
-
-            if (txResult.IsFailure)
-            {
-                await cacheService.DecrementFloorZeroAsync(quotaKey, cancellationToken);
-                return txResult.Error;
+                return responseDto;
             }
-
-            var remainingQuota = Math.Max(0, quotaContext.DailyLimit - (int)currentCount);
-            var responseDto = new SendAiMessageResultDto(
-                request.ConversationId,
-                userMessage.Id,
-                assistantMessage.Id,
-                assistantMessage.Content,
-                assistantMessage.TokensUsed,
-                assistantMessage.SuggestedEkipIds.ToList(),
-                remainingQuota,
-                assistantMessage.CreatedAtUtc);
-
-            await cacheService.SetAsync(idempotencyCacheKey, responseDto, IdempotencyTtl, cancellationToken);
-
-            return responseDto;
+            finally
+            {
+                if (quotaConsumed)
+                    await cacheService.DecrementFloorZeroAsync(quotaKey, CancellationToken.None);
+            }
         }
         finally
         {
             await cacheService.RemoveAsync(lockKey, CancellationToken.None);
         }
+    }
+
+    private static IReadOnlyList<Guid> FilterSuggestedIds(
+        AIContextMode contextMode,
+        IReadOnlyList<AiCandidateEkipDto> candidateEkips,
+        IReadOnlyList<Guid> rawSuggestedIds)
+    {
+        if (contextMode != AIContextMode.EkipDiscovery || candidateEkips.Count == 0 || rawSuggestedIds.Count == 0)
+            return [];
+
+        var allowed = new HashSet<Guid>(candidateEkips.Select(c => c.EkipId));
+        var seen = new HashSet<Guid>();
+        var filtered = new List<Guid>();
+
+        foreach (var id in rawSuggestedIds)
+        {
+            if (allowed.Contains(id) && seen.Add(id))
+            {
+                filtered.Add(id);
+                if (filtered.Count >= AIMessage.MaxSuggestedEkips)
+                    break;
+            }
+        }
+
+        return filtered;
     }
 }

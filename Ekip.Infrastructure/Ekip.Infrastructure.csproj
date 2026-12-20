@@ -12,7 +12,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include="ExternalChecks\Texts\" />
     <Folder Include="FaceRecognization\" />
     <Folder Include="Messaging\" />
   </ItemGroup>

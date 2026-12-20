@@ -37,4 +37,8 @@ public interface IAiQueries
     Task<AiUserMemorySnapshotDto?> GetMemoryExtractionUserSnapshotAsync(
         Guid userId,
         CancellationToken cancellationToken = default);
+
+    Task<AiEkipEmbeddingSourceDto?> GetEkipEmbeddingSourceAsync(
+        Guid ekipId,
+        CancellationToken cancellationToken = default);
 }

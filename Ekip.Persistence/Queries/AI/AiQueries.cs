@@ -98,10 +98,18 @@ internal sealed class AiQueries(ISqlConnectionFactory connectionFactory) : IAiQu
             fp.entitlements::text AS FreePlanEntitlementsJson,
             us.quota_usage::text AS QuotaUsageJson,
             p.city_id AS CityId,
+            p.first_name AS FirstName,
+            p.bio AS Bio,
+            p.job_title AS JobTitle,
+            p.mbti_types AS MbtiTypes,
+            p.interests AS Interests,
+            co.default_time_zone_id AS TimeZoneId,
             v.ai_persona_summary AS PersonaSummary,
             v.personality_vector::real[] AS PersonalityVector
         FROM user_account u
         LEFT JOIN user_profile p ON p.user_id = u.id
+        LEFT JOIN city c ON c.id = p.city_id
+        LEFT JOIN country co ON co.id = c.country_id
         LEFT JOIN user_subscription us ON us.user_id = u.id
         LEFT JOIN subscription_plan sp ON sp.id = us.subscription_plan_id
         LEFT JOIN user_identity_vector v ON v.user_id = u.id
@@ -114,6 +122,21 @@ internal sealed class AiQueries(ISqlConnectionFactory connectionFactory) : IAiQu
         ) fp ON TRUE
         WHERE u.id = @UserId
           AND u.is_deleted = FALSE;
+        """;
+
+    private const string GetEkipEmbeddingSourceSql = """
+        SELECT
+            id AS EkipId,
+            city_id AS CityId,
+            title AS Title,
+            description AS Description,
+            category AS Category,
+            sub_category AS SubCategory,
+            tags AS Tags
+        FROM ekip
+        WHERE id = @EkipId
+          AND is_deleted = FALSE
+        LIMIT 1;
         """;
 
     private const string DiscoveryCandidatesWithVectorSql = """
@@ -274,6 +297,32 @@ internal sealed class AiQueries(ISqlConnectionFactory connectionFactory) : IAiQu
             item => CursorCodec.EncodeId(item.Id));
     }
 
+    public async Task<AiUserMemorySnapshotDto?> GetMemoryExtractionUserSnapshotAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
+
+        var command = new CommandDefinition(
+            GetMemoryUserSnapshotSql,
+            new { UserId = userId },
+            cancellationToken: cancellationToken);
+
+        var row = await connection.QuerySingleOrDefaultAsync<MemorySnapshotRow>(command);
+        if (row is null)
+            return null;
+
+        return new AiUserMemorySnapshotDto(
+            row.UserId,
+            row.CityId,
+            (Gender)row.UserGender,
+            row.BirthYear,
+            row.Bio,
+            row.Interests ?? [],
+            row.CurrentLevel,
+            row.TotalHonor);
+    }
+
     public async Task<AiUserQuotaContextDto> GetUserQuotaAndContextAsync(
         Guid userId,
         DateTime utcNow,
@@ -314,7 +363,13 @@ internal sealed class AiQueries(ISqlConnectionFactory connectionFactory) : IAiQu
             dbUsedToday,
             row.CityId,
             row.PersonaSummary,
-            row.PersonalityVector);
+            row.PersonalityVector,
+            row.FirstName,
+            row.Bio,
+            row.JobTitle,
+            row.MbtiTypes.HasValue ? (PersonalMbtiTypes)row.MbtiTypes.Value : null,
+            row.Interests,
+            row.TimeZoneId);
     }
 
     public async Task<IReadOnlyList<AiCandidateEkipDto>> FindDiscoveryCandidateEkipsAsync(
@@ -327,24 +382,42 @@ internal sealed class AiQueries(ISqlConnectionFactory connectionFactory) : IAiQu
         await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
 
         var hasValidVector = HasNonZeroVector(userVector);
-        var sql = hasValidVector
-            ? DiscoveryCandidatesWithVectorSql
-            : DiscoveryCandidatesFallbackSql;
+        var parameters = new
+        {
+            CityId = cityId,
+            UserVector = hasValidVector ? userVector : null,
+            PublishedStatus = (int)EkipLifecycleStatus.Published,
+            ApprovedModerationStatus = (int)EkipModerationStatus.Approved,
+            UtcNow = utcNow,
+            Limit = limit
+        };
 
-        var command = new CommandDefinition(
-            sql,
-            new
-            {
-                CityId = cityId,
-                UserVector = hasValidVector ? userVector : null,
-                PublishedStatus = (int)EkipLifecycleStatus.Published,
-                ApprovedModerationStatus = (int)EkipModerationStatus.Approved,
-                UtcNow = utcNow,
-                Limit = limit
-            },
-            cancellationToken: cancellationToken);
+        IEnumerable<CandidateEkipRow> rows;
+        if (hasValidVector)
+        {
+            // SET LOCAL only takes effect inside a transaction in PostgreSQL.
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            await connection.ExecuteAsync(new CommandDefinition(
+                "SET LOCAL hnsw.iterative_scan = 'relaxed_order';",
+                transaction: transaction,
+                cancellationToken: cancellationToken));
 
-        var rows = await connection.QueryAsync<CandidateEkipRow>(command);
+            rows = await connection.QueryAsync<CandidateEkipRow>(new CommandDefinition(
+                DiscoveryCandidatesWithVectorSql,
+                parameters,
+                transaction: transaction,
+                cancellationToken: cancellationToken));
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+        else
+        {
+            rows = await connection.QueryAsync<CandidateEkipRow>(new CommandDefinition(
+                DiscoveryCandidatesFallbackSql,
+                parameters,
+                cancellationToken: cancellationToken));
+        }
+
         return rows.Select(r => new AiCandidateEkipDto(
             r.EkipId,
             r.Title,
@@ -354,30 +427,27 @@ internal sealed class AiQueries(ISqlConnectionFactory connectionFactory) : IAiQu
             r.EventDateTimeUtc)).ToList();
     }
 
-    public async Task<AiUserMemorySnapshotDto?> GetMemoryExtractionUserSnapshotAsync(
-        Guid userId,
+    public async Task<AiEkipEmbeddingSourceDto?> GetEkipEmbeddingSourceAsync(
+        Guid ekipId,
         CancellationToken cancellationToken = default)
     {
         await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
 
-        var command = new CommandDefinition(
-            GetMemoryUserSnapshotSql,
-            new { UserId = userId },
-            cancellationToken: cancellationToken);
+        var row = await connection.QuerySingleOrDefaultAsync<EkipEmbeddingSourceRow>(new CommandDefinition(
+            GetEkipEmbeddingSourceSql,
+            new { EkipId = ekipId },
+            cancellationToken: cancellationToken));
 
-        var row = await connection.QuerySingleOrDefaultAsync<MemorySnapshotRow>(command);
-        if (row is null)
-            return null;
-
-        return new AiUserMemorySnapshotDto(
-            row.UserId,
-            row.CityId,
-            (Gender)row.UserGender,
-            row.BirthYear,
-            row.Bio,
-            row.Interests ?? [],
-            row.CurrentLevel,
-            row.TotalHonor);
+        return row is null
+            ? null
+            : new AiEkipEmbeddingSourceDto(
+                row.EkipId,
+                row.CityId,
+                row.Title,
+                row.Description,
+                (EkipCategory)row.Category,
+                row.SubCategory,
+                row.Tags ?? []);
     }
 
     private static bool HasNonZeroVector(float[]? vector)
@@ -431,8 +501,25 @@ internal sealed class AiQueries(ISqlConnectionFactory connectionFactory) : IAiQu
         public string? FreePlanEntitlementsJson { get; init; }
         public string? QuotaUsageJson { get; init; }
         public Guid? CityId { get; init; }
+        public string? FirstName { get; init; }
+        public string? Bio { get; init; }
+        public string? JobTitle { get; init; }
+        public int? MbtiTypes { get; init; }
+        public string[]? Interests { get; init; }
+        public string? TimeZoneId { get; init; }
         public string? PersonaSummary { get; init; }
         public float[]? PersonalityVector { get; init; }
+    }
+
+    private sealed class EkipEmbeddingSourceRow
+    {
+        public Guid EkipId { get; init; }
+        public Guid CityId { get; init; }
+        public string Title { get; init; } = null!;
+        public string Description { get; init; } = null!;
+        public int Category { get; init; }
+        public string SubCategory { get; init; } = null!;
+        public string[]? Tags { get; init; }
     }
 
     private sealed class EntitlementsJsonRow

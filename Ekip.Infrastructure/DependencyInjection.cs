@@ -3,6 +3,7 @@ using Ekip.Infrastructure.AI;
 using Ekip.Infrastructure.Billing;
 using Ekip.Infrastructure.Caching.Redis;
 using Ekip.Infrastructure.ExternalChecks.Images;
+using Ekip.Infrastructure.ExternalChecks.Text;
 using Ekip.Infrastructure.Notifications;
 using Ekip.Infrastructure.Security.Jwt;
 using Ekip.Infrastructure.Security.OAuth;
@@ -17,6 +18,7 @@ using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Npgsql;
 namespace Ekip.Infrastructure;
 
@@ -30,14 +32,47 @@ public static class DependencyInjection
         services.AddSingleton<IIdempotencyService, RedisIdempotencyService>();
         services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
         services.AddSingleton<IReferralCodeGenerator, ReferralCodeGenerator>();
-        services.AddSingleton<IAiCompanionService, DeterministicAiCompanionService>();
-        services.AddSingleton<IAiMemoryExtractionService, DeterministicAiMemoryExtractionService>();
         services.AddSingleton<IPaymentGatewayService, DeterministicPaymentGatewayService>();
         services.AddSingleton<ISearchQueryAggregator, RedisSearchQueryAggregator>();
         services.AddHostedService<CityTrendSnapshotWorker>();
         services.AddHostedService<PendingPaymentExpirationWorker>();
         var rabbitConnectionString = configuration.GetConnectionString("rabbitmq")
             ?? throw new InvalidOperationException("Connection string 'rabbitmq' was not found.");
+
+
+        services.AddOptions<AiOptions>()
+            .Bind(configuration.GetSection(AiOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<AiOptions>, AiOptionsValidator>();
+
+        var aiProviderMode = configuration.GetSection(AiOptions.SectionName).Get<AiOptions>()?.Provider
+            ?? AiProviderMode.Deterministic;
+
+        if (aiProviderMode == AiProviderMode.OpenAiCompatible)
+        {
+            services.AddSingleton<IEmbeddingService, OpenAiCompatibleEmbeddingService>();
+            services.AddSingleton<IAiCompanionService, OpenAiCompatibleAiCompanionService>();
+            services.AddSingleton<IAiMemoryExtractionService, OpenAiCompatibleAiMemoryExtractionService>();
+        }
+        else
+        {
+            services.AddSingleton<IEmbeddingService, DeterministicEmbeddingService>();
+            services.AddSingleton<IAiCompanionService, DeterministicAiCompanionService>();
+            services.AddSingleton<IAiMemoryExtractionService, DeterministicAiMemoryExtractionService>();
+        }
+
+        services.AddOptions<TextModerationOptions>()
+            .Bind(configuration.GetSection(TextModerationOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<TextModerationOptions>, TextModerationOptionsValidator>();
+
+        var textModerationMode = configuration.GetSection(TextModerationOptions.SectionName).Get<TextModerationOptions>()?.Provider
+            ?? TextModerationProviderMode.Deterministic;
+
+        if (textModerationMode == TextModerationProviderMode.Deterministic)
+            services.AddSingleton<ITextModerationService, DeterministicTextModerationService>();
+        else
+            services.AddSingleton<ITextModerationService, OpenAiCompatibleTextModerationService>();
 
         var jwtOptions = JwtOptions.FromConfiguration(configuration);
         services.AddSingleton(jwtOptions);
