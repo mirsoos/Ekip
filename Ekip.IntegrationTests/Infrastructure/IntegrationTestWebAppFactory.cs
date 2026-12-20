@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using RabbitMQ.Client;
 using StackExchange.Redis;
 using Xunit;
@@ -30,6 +31,26 @@ public sealed class IntegrationTestWebAppFactory : WebApplicationFactory<Program
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        builder.ConfigureAppConfiguration((_, config) =>
+        {
+            config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["RateLimiting:Policies:read-default:Limit"] = "10000",
+                ["RateLimiting:Policies:read-default:Burst"] = "5000",
+                ["RateLimiting:Policies:write-default:Limit"] = "10000",
+                ["RateLimiting:Policies:write-default:Burst"] = "5000",
+                ["RateLimiting:Policies:auth-public:Limit"] = "10000",
+                ["RateLimiting:Policies:auth-public:Burst"] = "5000",
+                ["RateLimiting:Policies:otp-dispatch:Limit"] = "10000",
+                ["RateLimiting:Policies:otp-dispatch:Burst"] = "5000",
+                ["RateLimiting:Policies:billing-sensitive:Limit"] = "10000",
+                ["RateLimiting:Policies:billing-sensitive:Burst"] = "5000",
+                ["RateLimiting:Policies:admin-default:Limit"] = "10000",
+                ["RateLimiting:Policies:expensive-ai:Limit"] = "20",
+                ["RateLimiting:Policies:expensive-ai:Burst"] = "8",
+                ["RateLimiting:Policies:admin-default:Burst"] = "5000"
+            });
+        });
     }
 
     public async ValueTask InitializeAsync()

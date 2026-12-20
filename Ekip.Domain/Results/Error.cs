@@ -89,6 +89,9 @@ public record Error
     public static Error Failure(string code, string message) =>
         new(code, message, ErrorType.Failure);
 
+    public static Error TooManyRequests(string code, string message) =>
+        new(code, message, ErrorType.TooManyRequests);
+
     public virtual bool Equals(Error? other)
     {
         if (other is null) return false;

@@ -37,6 +37,12 @@ var billingOptions = BillingOptions.FromConfiguration(builder.Configuration);
 builder.Services.AddSingleton(billingOptions);
 
 var corsOptions = CorsOptions.FromConfiguration(builder.Configuration);
+
+builder.Services.AddOptions<RateLimitOptions>()
+    .Bind(builder.Configuration.GetSection(RateLimitOptions.SectionName))
+    .ValidateOnStart();
+builder.Services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<RateLimitOptions>, RateLimitOptionsValidator>();
+
 builder.Services.AddSingleton(corsOptions);
 
 builder.Services.AddCors(options =>
@@ -143,6 +149,7 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddGrpc(options =>
 {
     options.Interceptors.Add<GrpcExceptionInterceptor>();
+    options.Interceptors.Add<GrpcRateLimitInterceptor>();
 });
 
 builder.Services.AddControllers();

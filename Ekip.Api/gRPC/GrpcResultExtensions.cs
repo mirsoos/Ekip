@@ -34,6 +34,7 @@ public static class GrpcResultExtensions
             ErrorType.Conflict => StatusCode.FailedPrecondition,
             ErrorType.Unauthorized => StatusCode.Unauthenticated,
             ErrorType.Forbidden => StatusCode.PermissionDenied,
+            ErrorType.TooManyRequests => StatusCode.ResourceExhausted,
             _ => StatusCode.Internal
         };
 

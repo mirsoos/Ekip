@@ -5,6 +5,7 @@ using Ekip.Infrastructure.Caching.Redis;
 using Ekip.Infrastructure.ExternalChecks.Images;
 using Ekip.Infrastructure.ExternalChecks.Text;
 using Ekip.Infrastructure.Notifications;
+using Ekip.Infrastructure.RateLimiting;
 using Ekip.Infrastructure.Security.Jwt;
 using Ekip.Infrastructure.Security.OAuth;
 using Ekip.Infrastructure.Security.Otp;
@@ -30,6 +31,7 @@ public static class DependencyInjection
     {
         services.AddSingleton<ICacheService, RedisCacheService>();
         services.AddSingleton<IIdempotencyService, RedisIdempotencyService>();
+        services.AddSingleton<IRateLimiterService, RedisGcraRateLimiter>();
         services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
         services.AddSingleton<IReferralCodeGenerator, ReferralCodeGenerator>();
         services.AddSingleton<IPaymentGatewayService, DeterministicPaymentGatewayService>();

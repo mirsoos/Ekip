@@ -69,6 +69,10 @@ public static class ResultExtensions
                 StatusCodes.Status409Conflict,
                 "Conflict",
                 "https://tools.ietf.org/html/rfc9110#section-15.5.10"),
+            ErrorType.TooManyRequests => (
+                StatusCodes.Status429TooManyRequests,
+                "Too Many Requests",
+                "https://tools.ietf.org/html/rfc6585#section-4"),
             _ => (
                 StatusCodes.Status500InternalServerError,
                 "Server Failure",

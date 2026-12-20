@@ -20,7 +20,11 @@ public static class RedisSchemaKey
     private const string OtpLoginPrefix = "ekip:otp:login:";
     private const string OtpCooldownPrefix = "ekip:otp:cooldown:";
     private const string OtpRegVerifiedPrefix = "ekip:otp:reg_verified:";
+    private const string RateLimitPrefix = "ekip:rl:";
 
+
+    public static string RateLimit(string policyName, string subjectKey)
+        => $"{RateLimitPrefix}{policyName.Trim().ToLowerInvariant()}:{subjectKey.Trim()}";
     public static string OtpLogin(string phoneOrEmail)
         => $"{OtpLoginPrefix}{phoneOrEmail.Trim().ToLowerInvariant()}";
 

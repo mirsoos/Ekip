@@ -1,4 +1,5 @@
 ﻿namespace Ekip.Domain.Results;
+
 public enum ErrorType
 {
     Failure = 0,
@@ -6,5 +7,6 @@ public enum ErrorType
     NotFound = 2,
     Conflict = 3,
     Unauthorized = 4,
-    Forbidden = 5
+    Forbidden = 5,
+    TooManyRequests = 6
 }
