@@ -16,6 +16,7 @@ using Ekip.Application.Features.User.Commands.ResetPasswordWithOtp;
 using Ekip.Application.Features.User.Commands.RevokeSession;
 using Ekip.Application.Features.User.Commands.SetMoodWidget;
 using Ekip.Application.Features.User.Commands.SetTwoFactorWithOtp;
+using Ekip.Application.Features.User.Commands.SubmitFaceVerification;
 using Ekip.Application.Features.User.Commands.UnlinkOAuthProvider;
 using Ekip.Application.Features.User.Commands.UpdateProfileDetails;
 using Ekip.Application.Features.User.Commands.UpdateProfileMedia;
@@ -24,6 +25,7 @@ using Ekip.Application.Features.User.Commands.UpdateUserInterests;
 using Ekip.Application.Features.User.Commands.UpdateUserSocialLinks;
 using Ekip.Application.Features.User.Commands.VerifyRegisterOtp;
 using Ekip.Application.Features.User.Queries.GetLinkedOAuthProviders;
+using Ekip.Application.Features.User.Queries.GetMyFaceVerificationStatus;
 using Ekip.Application.Features.User.Queries.GetUserActiveSessions;
 using Ekip.Application.Features.User.Queries.GetUserProfile;
 using Ekip.Application.Features.User.Queries.SearchUsers;
@@ -780,6 +782,72 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
                 grpcItem.AvatarAssetId = item.AvatarAssetId.Value.ToString("D");
 
             response.Items.Add(grpcItem);
+        }
+
+        return response;
+    }
+
+    [Authorize]
+    public override async Task<SubmitFaceVerificationGrpcResponse> SubmitFaceVerification(
+        SubmitFaceVerificationGrpcRequest request,
+        ServerCallContext context)
+    {
+        var selfieId = Guid.TryParse(request.SelfieMediaAssetId, out var parsed) ? parsed : Guid.Empty;
+        var result = await sender.Send(
+            new SubmitFaceVerificationCommand(context.GetAuthenticatedUserId(), selfieId),
+            context.CancellationToken);
+
+        var dto = result.GetValueOrThrowRpc();
+        return new SubmitFaceVerificationGrpcResponse
+        {
+            AttemptId = dto.AttemptId.ToString("D"),
+            Status = (int)dto.Status
+        };
+    }
+
+    [Authorize]
+    public override async Task<GetMyFaceVerificationStatusGrpcResponse> GetMyFaceVerificationStatus(
+        GetMyFaceVerificationStatusGrpcRequest request,
+        ServerCallContext context)
+    {
+        var result = await sender.Send(
+            new GetMyFaceVerificationStatusQuery(context.GetAuthenticatedUserId()),
+            context.CancellationToken);
+
+        var dto = result.GetValueOrThrowRpc();
+        var response = new GetMyFaceVerificationStatusGrpcResponse
+        {
+            IsFaceVerified = dto.IsFaceVerified
+        };
+
+        if (dto.VerifiedFaceAssetId.HasValue)
+            response.VerifiedFaceAssetId = dto.VerifiedFaceAssetId.Value.ToString("D");
+
+        if (dto.LatestAttempt is { } attempt)
+        {
+            var attemptDto = new FaceVerificationAttemptGrpcDto
+            {
+                AttemptId = attempt.AttemptId.ToString("D"),
+                AvatarAssetId = attempt.AvatarAssetId.ToString("D"),
+                SelfieAssetId = attempt.SelfieAssetId.ToString("D"),
+                IsAvatarReVerification = attempt.IsAvatarReVerification,
+                Status = (int)attempt.Status,
+                CreatedAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(attempt.CreatedAtUtc, DateTimeKind.Utc))
+            };
+
+            if (attempt.SimilarityScore.HasValue)
+                attemptDto.SimilarityScore = (double)attempt.SimilarityScore.Value;
+
+            if (attempt.LivenessScore.HasValue)
+                attemptDto.LivenessScore = (double)attempt.LivenessScore.Value;
+
+            if (attempt.FailureReason is not null)
+                attemptDto.FailureReason = attempt.FailureReason;
+
+            if (attempt.ProcessedAtUtc.HasValue)
+                attemptDto.ProcessedAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(attempt.ProcessedAtUtc.Value, DateTimeKind.Utc));
+
+            response.LatestAttempt = attemptDto;
         }
 
         return response;

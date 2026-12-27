@@ -207,4 +207,24 @@ public static class UserErrors
     public static readonly Error InvalidCurrentPassword = Error.Unauthorized(
         "USER.INVALID_CURRENT_PASSWORD",
         "The current password is incorrect.");
+
+    public static readonly Error FaceAlreadyVerified = Error.Conflict(
+        "USER.FACE_ALREADY_VERIFIED",
+        "Your face is already verified.");
+
+    public static readonly Error AvatarRequiredForFaceVerification = Error.Conflict(
+        "USER.AVATAR_REQUIRED_FOR_FACE_VERIFICATION",
+        "You must set a profile avatar before requesting face verification.");
+
+    public static readonly Error FaceVerificationPending = Error.Conflict(
+        "USER.FACE_VERIFICATION_PENDING",
+        "A face verification request is already being processed.");
+
+    public static readonly Error FaceVerificationCooldownActive = Error.TooManyRequests(
+        "USER.FACE_VERIFICATION_COOLDOWN",
+        "Please wait before submitting another face verification attempt.");
+
+    public static readonly Error InvalidSelfieMediaAsset = Error.Validation(
+        "USER.INVALID_SELFIE_MEDIA_ASSET",
+        "A valid uploaded FaceVerificationSelfie media asset is required.");
 }

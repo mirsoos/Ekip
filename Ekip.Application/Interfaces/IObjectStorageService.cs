@@ -55,5 +55,10 @@ public interface IObjectStorageService
         string destinationKey,
         CancellationToken cancellationToken = default);
 
+    Task<byte[]?> GetObjectBytesAsync(
+        StorageBucketKind bucket,
+        string storageKey,
+        CancellationToken cancellationToken = default);
+
     string BuildPublicUrl(string storageKey);
 }

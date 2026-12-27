@@ -12,7 +12,6 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<Folder Include="FaceRecognization\" />
 		<Folder Include="Messaging\" />
 	</ItemGroup>
 
@@ -22,6 +21,9 @@
 		<PackageReference Include="MassTransit.RabbitMQ" Version="8.5.12" />
 		<PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
 		<PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.23.0" />
+		<PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
+		<PackageReference Include="OpenCvSharp4" Version="4.14.0.20261127" />
+		<PackageReference Include="OpenCvSharp4.runtime.win" Version="4.14.0.20261127" />
 		<PackageReference Include="StackExchange.Redis" Version="3.4.35" />
 	</ItemGroup>
 

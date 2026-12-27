@@ -7,5 +7,6 @@ public enum MediaUsageContext
     UserBanner = 3,
     ChatAttachment = 4,
     ChatTheme = 5,
-    AbuseReportEvidence = 6
+    AbuseReportEvidence = 6,
+    FaceVerificationSelfie = 7
 }

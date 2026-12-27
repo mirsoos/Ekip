@@ -21,10 +21,18 @@ public static class RedisSchemaKey
     private const string OtpCooldownPrefix = "ekip:otp:cooldown:";
     private const string OtpRegVerifiedPrefix = "ekip:otp:reg_verified:";
     private const string RateLimitPrefix = "ekip:rl:";
+    private const string FaceVerifyPrefix = "ekip:face_verify:";
 
+
+    public static string FaceVerificationCooldown(Guid userId)
+        => $"{FaceVerifyPrefix}cooldown:{userId:N}";
+
+    public static string SubmitFaceVerificationLock(Guid userId)
+        => $"{LockPrefix}face_verify:{userId:N}";
 
     public static string RateLimit(string policyName, string subjectKey)
         => $"{RateLimitPrefix}{policyName.Trim().ToLowerInvariant()}:{subjectKey.Trim()}";
+
     public static string OtpLogin(string phoneOrEmail)
         => $"{OtpLoginPrefix}{phoneOrEmail.Trim().ToLowerInvariant()}";
 

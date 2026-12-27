@@ -4,6 +4,7 @@ using Ekip.Infrastructure.Billing;
 using Ekip.Infrastructure.Caching.Redis;
 using Ekip.Infrastructure.ExternalChecks.Images;
 using Ekip.Infrastructure.ExternalChecks.Text;
+using Ekip.Infrastructure.FaceRecognization;
 using Ekip.Infrastructure.Notifications;
 using Ekip.Infrastructure.RateLimiting;
 using Ekip.Infrastructure.Security.Jwt;
@@ -75,6 +76,24 @@ public static class DependencyInjection
             services.AddSingleton<ITextModerationService, DeterministicTextModerationService>();
         else
             services.AddSingleton<ITextModerationService, OpenAiCompatibleTextModerationService>();
+
+        services.AddOptions<FaceVerificationOptions>()
+            .Bind(configuration.GetSection(FaceVerificationOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<FaceVerificationOptions>, FaceVerificationOptionsValidator>();
+
+        var faceProviderMode = configuration.GetSection(FaceVerificationOptions.SectionName).Get<FaceVerificationOptions>()?.Provider
+            ?? FaceVerificationProviderMode.Deterministic;
+
+        if (faceProviderMode == FaceVerificationProviderMode.InsightFace)
+        {
+            services.AddSingleton<InsightFaceEngine>();
+            services.AddSingleton<IFaceVerificationService, InsightFaceVerificationService>();
+        }
+        else
+        {
+            services.AddSingleton<IFaceVerificationService, DeterministicFaceVerificationService>();
+        }
 
         var jwtOptions = JwtOptions.FromConfiguration(configuration);
         services.AddSingleton(jwtOptions);

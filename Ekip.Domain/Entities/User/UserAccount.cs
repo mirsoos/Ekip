@@ -17,6 +17,7 @@ public class UserAccount : BaseEntity, IAggregateRoot, IAuditableEntity, ISoftDe
     public UserAccountStatus AccountStatus { get; private set; } = UserAccountStatus.Active;
     public bool TwoFactorEnabled { get; private set; }
     public bool IsFaceVerified { get; private set; }
+    public Guid? VerifiedFaceAssetId { get; private set; }
     public bool IsNationalIdVerified { get; private set; }
     public string? NationalIdHash { get; private set; }
     public string ReferralCode { get; private set; }
@@ -196,16 +197,33 @@ public class UserAccount : BaseEntity, IAggregateRoot, IAuditableEntity, ISoftDe
         return Result.Success();
     }
 
-    public Result MarkFaceVerified(DateTime utcNow)
+    public Result MarkFaceVerified(DateTime utcNow, Guid? verifiedFaceAssetId = null)
     {
         if (AccountStatus == UserAccountStatus.Banned)
             return UserErrors.AlreadyBanned;
+
+        if (verifiedFaceAssetId == Guid.Empty)
+            throw new ArgumentException("VerifiedFaceAssetId cannot be empty when provided.", nameof(verifiedFaceAssetId));
+
+        if (verifiedFaceAssetId.HasValue)
+            VerifiedFaceAssetId = verifiedFaceAssetId;
 
         if (IsFaceVerified)
             return Result.Success();
 
         IsFaceVerified = true;
         AddDomainEvent(new UserFaceVerifiedDomainEvent(Id, utcNow));
+        return Result.Success();
+    }
+
+    public Result RevokeFaceVerification(DateTime utcNow)
+    {
+        if (!IsFaceVerified && !VerifiedFaceAssetId.HasValue)
+            return Result.Success();
+
+        IsFaceVerified = false;
+        VerifiedFaceAssetId = null;
+        AddDomainEvent(new UserFaceVerificationRevokedDomainEvent(Id, utcNow));
         return Result.Success();
     }
 

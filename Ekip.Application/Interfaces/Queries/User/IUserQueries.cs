@@ -39,4 +39,8 @@ public interface IUserQueries
         string? cursor,
         int pageSize,
         CancellationToken cancellationToken = default);
+
+    Task<FaceVerificationStatusResultDto?> GetFaceVerificationStatusAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default);
 }

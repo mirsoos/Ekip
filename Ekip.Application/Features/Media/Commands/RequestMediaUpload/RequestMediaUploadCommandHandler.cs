@@ -95,6 +95,7 @@ internal sealed class RequestMediaUploadCommandHandler(
             MediaUsageContext.ChatAttachment => $"chat/attachments/{uploaderId:D}/{assetId:D}",
             MediaUsageContext.ChatTheme => $"chat/themes/{uploaderId:D}/{assetId:D}",
             MediaUsageContext.AbuseReportEvidence => $"moderation/evidence/{uploaderId:D}/{assetId:D}",
+            MediaUsageContext.FaceVerificationSelfie => $"users/face-verifications/{uploaderId:D}/{assetId:D}",
             _ => throw new ArgumentOutOfRangeException(nameof(usageContext), usageContext, "Unsupported media usage context.")
         };
     }

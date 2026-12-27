@@ -34,6 +34,7 @@ public sealed class EkipDbContext(DbContextOptions<EkipDbContext> options)
     public DbSet<UserAccount> UserAccounts => Set<UserAccount>();
     public DbSet<UserProfile> UserProfiles => Set<UserProfile>();
     public DbSet<UserRelation> UserRelations => Set<UserRelation>();
+    public DbSet<FaceVerificationAttempt> FaceVerificationAttempts => Set<FaceVerificationAttempt>();
     public DbSet<SubscriptionPlan> SubscriptionPlans => Set<SubscriptionPlan>();
     public DbSet<UserSubscription> UserSubscriptions => Set<UserSubscription>();
     public DbSet<ReputationLedger> ReputationLedgers => Set<ReputationLedger>();

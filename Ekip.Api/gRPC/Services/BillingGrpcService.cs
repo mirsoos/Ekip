@@ -1,4 +1,5 @@
 ﻿using Ekip.Api.Grpc.Billing;
+using Ekip.Application.DTOs.Billing;
 using Ekip.Application.Features.Billing.Commands.ActivateWallet;
 using Ekip.Application.Features.Billing.Commands.AdminAdjustWallet;
 using Ekip.Application.Features.Billing.Commands.CreateWallet;
@@ -7,6 +8,8 @@ using Ekip.Application.Features.Billing.Commands.InitiatePayment;
 using Ekip.Application.Features.Billing.Commands.RefundPayment;
 using Ekip.Application.Features.Billing.Commands.UpdateWalletSettings;
 using Ekip.Application.Features.Billing.Commands.VerifyPayment;
+using Ekip.Application.Features.Billing.Queries.GetMySubscription;
+using Ekip.Application.Features.Billing.Queries.GetSubscriptionPlans;
 using Ekip.Application.Features.Billing.Queries.GetUserPaymentHistory;
 using Ekip.Application.Features.Billing.Queries.GetUserWallets;
 using Ekip.Application.Features.Billing.Queries.GetWalletLedger;
@@ -369,5 +372,86 @@ public sealed class BillingGrpcService(ISender sender) : BillingGrpc.BillingGrpc
         var refundedAmount = result.GetValueOrThrowRpc();
 
         return new RefundPaymentGrpcResponse { RefundedAmount = (double)refundedAmount };
+    }
+
+    [Authorize]
+    public override async Task<GetSubscriptionPlansGrpcResponse> GetSubscriptionPlans(
+        GetSubscriptionPlansGrpcRequest request,
+        ServerCallContext context)
+    {
+        var result = await sender.Send(new GetSubscriptionPlansQuery(), context.CancellationToken);
+        var plans = result.GetValueOrThrowRpc();
+
+        var response = new GetSubscriptionPlansGrpcResponse();
+        foreach (var plan in plans)
+        {
+            response.Items.Add(new SubscriptionPlanGrpcDto
+            {
+                PlanId = plan.PlanId.ToString("D"),
+                Code = plan.Code,
+                Title = plan.Title,
+                PriceAmount = (double)plan.PriceAmount,
+                PriceCurrency = plan.PriceCurrency,
+                DurationDays = plan.DurationDays,
+                Entitlements = MapEntitlements(plan.Entitlements),
+                CreatedAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(plan.CreatedAtUtc, DateTimeKind.Utc))
+            });
+        }
+
+        return response;
+    }
+
+    [Authorize]
+    public override async Task<GetMySubscriptionGrpcResponse> GetMySubscription(
+        GetMySubscriptionGrpcRequest request,
+        ServerCallContext context)
+    {
+        var userId = context.GetAuthenticatedUserId();
+        var result = await sender.Send(new GetMySubscriptionQuery(userId), context.CancellationToken);
+        var dto = result.GetValueOrThrowRpc();
+
+        if (!dto.HasSubscription || dto.Subscription is null)
+            return new GetMySubscriptionGrpcResponse { HasSubscription = false };
+
+        var sub = dto.Subscription;
+        var response = new GetMySubscriptionGrpcResponse
+        {
+            HasSubscription = true,
+            PlanId = sub.PlanId.ToString("D"),
+            PlanCode = sub.PlanCode,
+            PlanTitle = sub.PlanTitle,
+            PriceAmount = (double)sub.PriceAmount,
+            PriceCurrency = sub.PriceCurrency,
+            DurationDays = sub.DurationDays,
+            StartsAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(sub.StartsAtUtc, DateTimeKind.Utc)),
+            IsActive = sub.IsActive,
+            Entitlements = MapEntitlements(sub.Entitlements),
+            AiQuotaUsed = sub.AiQuotaUsed,
+            AiQuotaLimit = sub.AiQuotaLimit
+        };
+
+        if (sub.ExpiresAtUtc.HasValue)
+            response.ExpiresAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(sub.ExpiresAtUtc.Value, DateTimeKind.Utc));
+
+        if (sub.AiQuotaResetAtUtc.HasValue)
+            response.AiQuotaResetAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(sub.AiQuotaResetAtUtc.Value, DateTimeKind.Utc));
+
+        return response;
+    }
+
+    private static PlanEntitlementsGrpcDto MapEntitlements(PlanEntitlementsDto entitlements)
+    {
+        var dto = new PlanEntitlementsGrpcDto
+        {
+            MaxActiveEkips = entitlements.MaxActiveEkips,
+            DailyAiMessagesQuota = entitlements.DailyAiMessagesQuota,
+            CanCreateRecurringEkips = entitlements.CanCreateRecurringEkips,
+            CanCreateBusinessEkips = entitlements.CanCreateBusinessEkips
+        };
+
+        foreach (var (key, value) in entitlements.CustomPerks)
+            dto.CustomPerks[key] = value;
+
+        return dto;
     }
 }

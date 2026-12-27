@@ -34,5 +34,8 @@ public enum NotificationType
     PaymentSucceeded,
     PaymentRefunded,
     MediaModerationApproved,
-    MediaModerationRejected
+    MediaModerationRejected,
+    FaceVerificationApproved,
+    FaceVerificationRejected,
+    FaceVerificationRevoked
 }

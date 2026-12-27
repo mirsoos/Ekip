@@ -5,6 +5,7 @@ using Ekip.Application.Helpers;
 using Ekip.Application.Interfaces;
 using Ekip.Application.Interfaces.Queries.Billing;
 using Ekip.Domain.Enums.Billing;
+using System.Text.Json;
 
 namespace Ekip.Persistence.Queries.Billing;
 
@@ -257,6 +258,174 @@ internal sealed class BillingQueries(ISqlConnectionFactory connectionFactory) : 
             items,
             pageSize,
             item => CursorCodec.EncodeId(item.PaymentId));
+    }
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
+    private const string GetActiveSubscriptionPlansSql = """
+        SELECT
+            id AS PlanId,
+            code AS Code,
+            title AS Title,
+            price_amount AS PriceAmount,
+            price_currency AS PriceCurrency,
+            duration_days AS DurationDays,
+            entitlements::text AS EntitlementsJson,
+            created_at_utc AS CreatedAtUtc
+        FROM subscription_plan
+        WHERE is_active = TRUE
+        ORDER BY price_amount ASC, duration_days ASC, id ASC;
+        """;
+
+    private const string GetUserSubscriptionSql = """
+        SELECT
+            sp.id AS PlanId,
+            sp.code AS PlanCode,
+            sp.title AS PlanTitle,
+            sp.price_amount AS PriceAmount,
+            sp.price_currency AS PriceCurrency,
+            sp.duration_days AS DurationDays,
+            sp.entitlements::text AS EntitlementsJson,
+            us.starts_at_utc AS StartsAtUtc,
+            us.expires_at_utc AS ExpiresAtUtc,
+            us.quota_usage::text AS QuotaUsageJson
+        FROM user_subscription us
+        INNER JOIN subscription_plan sp ON sp.id = us.subscription_plan_id
+        WHERE us.user_id = @UserId
+        LIMIT 1;
+        """;
+
+    public async Task<IReadOnlyList<SubscriptionPlanDto>> GetActiveSubscriptionPlansAsync(
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
+
+        var rows = await connection.QueryAsync<SubscriptionPlanRow>(new CommandDefinition(
+            GetActiveSubscriptionPlansSql,
+            cancellationToken: cancellationToken));
+
+        return rows.Select(r => new SubscriptionPlanDto(
+            r.PlanId,
+            r.Code,
+            r.Title,
+            r.PriceAmount,
+            r.PriceCurrency,
+            r.DurationDays,
+            ParseEntitlements(r.EntitlementsJson),
+            r.CreatedAtUtc)).ToList();
+    }
+
+    public async Task<MySubscriptionDto?> GetUserSubscriptionAsync(
+        Guid userId,
+        DateTime utcNow,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
+
+        var row = await connection.QuerySingleOrDefaultAsync<UserSubscriptionRow>(new CommandDefinition(
+            GetUserSubscriptionSql,
+            new { UserId = userId },
+            cancellationToken: cancellationToken));
+
+        if (row is null)
+            return null;
+
+        var entitlements = ParseEntitlements(row.EntitlementsJson);
+        var isActive = row.ExpiresAtUtc is null || row.ExpiresAtUtc.Value > utcNow;
+
+        var aiQuotaUsed = 0;
+        var aiQuotaLimit = entitlements.DailyAiMessagesQuota;
+        DateTime? aiQuotaResetAtUtc = null;
+
+        if (!string.IsNullOrWhiteSpace(row.QuotaUsageJson))
+        {
+            var quota = JsonSerializer.Deserialize<QuotaUsageRow>(row.QuotaUsageJson, JsonOptions);
+            if (quota is not null)
+            {
+                aiQuotaLimit = quota.Limit > 0 ? quota.Limit : entitlements.DailyAiMessagesQuota;
+                aiQuotaResetAtUtc = quota.ResetAtUtc;
+                aiQuotaUsed = quota.ResetAtUtc.HasValue && quota.ResetAtUtc.Value > utcNow
+                    ? Math.Max(0, quota.Used)
+                    : 0;
+            }
+        }
+
+        return new MySubscriptionDto(
+            row.PlanId,
+            row.PlanCode,
+            row.PlanTitle,
+            row.PriceAmount,
+            row.PriceCurrency,
+            row.DurationDays,
+            row.StartsAtUtc,
+            row.ExpiresAtUtc,
+            isActive,
+            entitlements,
+            aiQuotaUsed,
+            aiQuotaLimit,
+            aiQuotaResetAtUtc);
+    }
+
+    private static PlanEntitlementsDto ParseEntitlements(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return new PlanEntitlementsDto(0, 0, false, false, new Dictionary<string, string>());
+
+        var parsed = JsonSerializer.Deserialize<EntitlementsRow>(json, JsonOptions);
+        if (parsed is null)
+            return new PlanEntitlementsDto(0, 0, false, false, new Dictionary<string, string>());
+
+        return new PlanEntitlementsDto(
+            parsed.MaxActiveEkips,
+            parsed.DailyAiMessagesQuota,
+            parsed.CanCreateRecurringEkips,
+            parsed.CanCreateBusinessEkips,
+            parsed.CustomPerks ?? new Dictionary<string, string>());
+    }
+
+    private sealed class SubscriptionPlanRow
+    {
+        public Guid PlanId { get; init; }
+        public string Code { get; init; } = null!;
+        public string Title { get; init; } = null!;
+        public decimal PriceAmount { get; init; }
+        public string PriceCurrency { get; init; } = null!;
+        public int DurationDays { get; init; }
+        public string? EntitlementsJson { get; init; }
+        public DateTime CreatedAtUtc { get; init; }
+    }
+
+    private sealed class UserSubscriptionRow
+    {
+        public Guid PlanId { get; init; }
+        public string PlanCode { get; init; } = null!;
+        public string PlanTitle { get; init; } = null!;
+        public decimal PriceAmount { get; init; }
+        public string PriceCurrency { get; init; } = null!;
+        public int DurationDays { get; init; }
+        public string? EntitlementsJson { get; init; }
+        public DateTime StartsAtUtc { get; init; }
+        public DateTime? ExpiresAtUtc { get; init; }
+        public string? QuotaUsageJson { get; init; }
+    }
+
+    private sealed class EntitlementsRow
+    {
+        public int MaxActiveEkips { get; init; }
+        public int DailyAiMessagesQuota { get; init; }
+        public bool CanCreateRecurringEkips { get; init; }
+        public bool CanCreateBusinessEkips { get; init; }
+        public Dictionary<string, string>? CustomPerks { get; init; }
+    }
+
+    private sealed class QuotaUsageRow
+    {
+        public int Used { get; init; }
+        public int Limit { get; init; }
+        public DateTime? ResetAtUtc { get; init; }
     }
 
     private sealed class WalletLedgerRow

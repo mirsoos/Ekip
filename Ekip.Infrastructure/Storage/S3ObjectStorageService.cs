@@ -171,6 +171,33 @@ public sealed class S3ObjectStorageService : IObjectStorageService, IDisposable
             cancellationToken);
     }
 
+    public async Task<byte[]?> GetObjectBytesAsync(
+        StorageBucketKind bucket,
+        string storageKey,
+        CancellationToken cancellationToken = default)
+    {
+        await EnsureBucketsExistAsync(cancellationToken);
+
+        try
+        {
+            using var response = await _internalClient.GetObjectAsync(
+                new GetObjectRequest
+                {
+                    BucketName = ResolveBucketName(bucket),
+                    Key = storageKey.Trim()
+                },
+                cancellationToken);
+
+            await using var memoryStream = new MemoryStream();
+            await response.ResponseStream.CopyToAsync(memoryStream, cancellationToken);
+            return memoryStream.ToArray();
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
     public string BuildPublicUrl(string storageKey)
     {
         var cleanKey = storageKey.Trim().TrimStart('/');

@@ -162,6 +162,7 @@ public static class DependencyInjection
         services.AddScoped<ISavedEkipRepository, SavedEkipRepository>();
         services.AddScoped<ITrendRepository, TrendRepository>();
         services.AddScoped<IMediaRepository, MediaRepository>();
+        services.AddScoped<IFaceVerificationRepository, FaceVerificationRepository>();
 
         return services;
     }

@@ -480,6 +480,95 @@ internal sealed class UserQueries(ISqlConnectionFactory connectionFactory) : IUs
             item => CursorCodec.EncodeComposite(new UserSearchCursor(item.Username, item.UserId)));
     }
 
+    private const string GetFaceVerificationStatusSql = """
+        SELECT
+            u.is_face_verified AS IsFaceVerified,
+            u.verified_face_asset_id AS VerifiedFaceAssetId,
+            a.id AS AttemptId,
+            a.avatar_asset_id AS AvatarAssetId,
+            a.selfie_asset_id AS SelfieAssetId,
+            a.is_avatar_re_verification AS IsAvatarReVerification,
+            a.status AS Status,
+            a.similarity_score AS SimilarityScore,
+            a.liveness_score AS LivenessScore,
+            a.failure_reason AS FailureReason,
+            a.created_at_utc AS CreatedAtUtc,
+            a.processed_at_utc AS ProcessedAtUtc
+        FROM user_account u
+        LEFT JOIN LATERAL (
+            SELECT
+                f.id,
+                f.avatar_asset_id,
+                f.selfie_asset_id,
+                f.is_avatar_re_verification,
+                f.status,
+                f.similarity_score,
+                f.liveness_score,
+                f.failure_reason,
+                f.created_at_utc,
+                f.processed_at_utc
+            FROM face_verification_attempt f
+            WHERE f.user_id = u.id
+            ORDER BY f.id DESC
+            LIMIT 1
+        ) a ON TRUE
+        WHERE u.id = @UserId
+          AND u.is_deleted = FALSE
+        LIMIT 1;
+        """;
+
+    public async Task<FaceVerificationStatusResultDto?> GetFaceVerificationStatusAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
+
+        var row = await connection.QuerySingleOrDefaultAsync<FaceVerificationStatusRow>(new CommandDefinition(
+            GetFaceVerificationStatusSql,
+            new { UserId = userId },
+            cancellationToken: cancellationToken));
+
+        if (row is null)
+            return null;
+
+        FaceVerificationAttemptDto? attempt = null;
+        if (row.AttemptId.HasValue && row.AvatarAssetId.HasValue && row.SelfieAssetId.HasValue && row.Status.HasValue && row.CreatedAtUtc.HasValue)
+        {
+            attempt = new FaceVerificationAttemptDto(
+                row.AttemptId.Value,
+                row.AvatarAssetId.Value,
+                row.SelfieAssetId.Value,
+                row.IsAvatarReVerification ?? false,
+                (FaceVerificationStatus)row.Status.Value,
+                row.SimilarityScore,
+                row.LivenessScore,
+                row.FailureReason,
+                row.CreatedAtUtc.Value,
+                row.ProcessedAtUtc);
+        }
+
+        return new FaceVerificationStatusResultDto(
+            row.IsFaceVerified,
+            row.VerifiedFaceAssetId,
+            attempt);
+    }
+
+    private sealed class FaceVerificationStatusRow
+    {
+        public bool IsFaceVerified { get; init; }
+        public Guid? VerifiedFaceAssetId { get; init; }
+        public Guid? AttemptId { get; init; }
+        public Guid? AvatarAssetId { get; init; }
+        public Guid? SelfieAssetId { get; init; }
+        public bool? IsAvatarReVerification { get; init; }
+        public int? Status { get; init; }
+        public decimal? SimilarityScore { get; init; }
+        public decimal? LivenessScore { get; init; }
+        public string? FailureReason { get; init; }
+        public DateTime? CreatedAtUtc { get; init; }
+        public DateTime? ProcessedAtUtc { get; init; }
+    }
+
     private sealed class SearchUserRow
     {
         public Guid UserId { get; init; }

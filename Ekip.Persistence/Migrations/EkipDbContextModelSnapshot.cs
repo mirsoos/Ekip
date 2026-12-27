@@ -3080,6 +3080,80 @@ namespace Ekip.Persistence.Migrations
                     b.ToTable("search_query_log", (string)null);
                 });
 
+            modelBuilder.Entity("Ekip.Domain.Entities.User.FaceVerificationAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AvatarAssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("avatar_asset_id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("failure_reason");
+
+                    b.Property<bool>("IsAvatarReVerification")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_avatar_re_verification");
+
+                    b.Property<decimal?>("LivenessScore")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("numeric(5,4)")
+                        .HasColumnName("liveness_score");
+
+                    b.Property<DateTime?>("ProcessedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processed_at_utc");
+
+                    b.Property<Guid>("SelfieAssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("selfie_asset_id");
+
+                    b.Property<decimal?>("SimilarityScore")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("numeric(5,4)")
+                        .HasColumnName("similarity_score");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer")
+                        .HasColumnName("status");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_face_verification_attempt");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_face_verification_attempt_user_id")
+                        .HasFilter("status = 1");
+
+                    b.HasIndex("UserId", "Id")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_face_verification_attempt_user_id_id");
+
+                    b.ToTable("face_verification_attempt", (string)null);
+                });
+
             modelBuilder.Entity("Ekip.Domain.Entities.User.UserAccount", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3168,6 +3242,10 @@ namespace Ekip.Persistence.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
                         .HasColumnName("username");
+
+                    b.Property<Guid?>("VerifiedFaceAssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("verified_face_asset_id");
 
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()
@@ -4315,6 +4393,16 @@ namespace Ekip.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_search_query_log_user_account_user_id");
+                });
+
+            modelBuilder.Entity("Ekip.Domain.Entities.User.FaceVerificationAttempt", b =>
+                {
+                    b.HasOne("Ekip.Domain.Entities.User.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_face_verification_attempt_user_account_user_id");
                 });
 
             modelBuilder.Entity("Ekip.Domain.Entities.User.UserAccount", b =>

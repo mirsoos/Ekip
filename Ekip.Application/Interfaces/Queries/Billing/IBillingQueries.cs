@@ -29,4 +29,12 @@ public interface IBillingQueries
         string? cursor,
         int pageSize,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<SubscriptionPlanDto>> GetActiveSubscriptionPlansAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<MySubscriptionDto?> GetUserSubscriptionAsync(
+        Guid userId,
+        DateTime utcNow,
+        CancellationToken cancellationToken = default);
 }
