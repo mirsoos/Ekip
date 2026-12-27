@@ -14,4 +14,6 @@ public sealed record RegisterUserCommand(
     string? Email = null,
     string? PhoneNumber = null,
     Guid? CityId = null,
-    string? ReferralCode = null) : ICommand<Guid>;
+    string? ReferralCode = null,
+    string? EmailVerificationToken = null,
+    string? PhoneVerificationToken = null) : ICommand<Guid>;

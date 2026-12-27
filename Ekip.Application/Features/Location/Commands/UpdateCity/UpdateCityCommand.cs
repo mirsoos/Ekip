@@ -4,10 +4,10 @@ namespace Ekip.Application.Features.Location.Commands.UpdateCity;
 
 public sealed record UpdateCityCommand(
     Guid CityId,
-    string NativeName,
-    string EnglishName,
-    double Latitude,
-    double Longitude,
-    double DefaultZoomLevel,
-    int DisplayOrder,
-    bool IsActive) : ICommand;
+    PatchField<string> NativeName,
+    PatchField<string> EnglishName,
+    PatchField<double> Latitude,
+    PatchField<double> Longitude,
+    PatchField<double> DefaultZoomLevel,
+    PatchField<int> DisplayOrder,
+    PatchField<bool> IsActive) : ICommand;

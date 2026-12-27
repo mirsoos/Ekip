@@ -43,9 +43,10 @@ public sealed class UserSettingsAndSearchGrpcTests(IntegrationTestWebAppFactory 
         // 3. Turning off IsSearchable hides target immediately (also invalidates cache)
         var privRes = await userClient.UpdateProfilePrivacyAsync(new UpdateProfilePrivacyGrpcRequest
         {
-            IsSearchable = false,
+            Patch = new ProfilePrivacyPatch { IsSearchable = false,
             ShowContacts = false,
-            ShowLastSeen = false
+            ShowLastSeen = false },
+            UpdateMask = new Google.Protobuf.WellKnownTypes.FieldMask { Paths = { "is_searchable", "show_contacts", "show_last_seen" } }
         }, headers: AuthHeaders(targetToken));
         Assert.True(privRes.Success);
 

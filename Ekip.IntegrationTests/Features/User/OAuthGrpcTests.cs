@@ -2,6 +2,7 @@
 using Ekip.Domain.Enums.User;
 using Ekip.Domain.Errors.Auth;
 using Ekip.Domain.Errors.User;
+using Ekip.Infrastructure.Notifications;
 using Ekip.IntegrationTests.Infrastructure;
 using Ekip.Persistence.Context;
 using Grpc.Core;
@@ -193,6 +194,47 @@ public sealed class OAuthGrpcTests(IntegrationTestWebAppFactory factory)
         Assert.True(loginRes.RequiresRegistration);
         Assert.Null(loginRes.Tokens);
         Assert.True(loginRes.HasRegistrationToken);
+    }
+
+    [Fact]
+    public async Task GoogleLoginRequiresSecondFactorBeforeLinkingVerifiedEmail()
+    {
+        using var channel = CreateGrpcChannel();
+        var client = new UserGrpc.UserGrpcClient(channel);
+        var (userId, access) = await RegisterAndLoginTestUserAsync(client, "mfa_google");
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+        var email = (await db.UserAccounts.AsNoTracking().SingleAsync(x => x.Id == userId)).Email!.Value;
+        var store = Factory.Services.GetRequiredService<DeterministicOtpStore>();
+        await client.RequestTwoFactorOtpAsync(new RequestTwoFactorOtpGrpcRequest
+        {
+            Channel = (int)OtpChannel.Email
+        }, headers: AuthHeaders(access));
+        Assert.True(store.TryGetLatest(OtpChannel.Email, OtpPurpose.TwoFactor, email, out var setup));
+        await client.SetTwoFactorWithOtpAsync(new SetTwoFactorWithOtpGrpcRequest
+        {
+            Enable = true, Code = setup!
+        }, headers: AuthHeaders(access));
+
+        var login = await client.LoginWithOAuthAsync(new LoginWithOAuthGrpcRequest
+        {
+            Provider = (int)OAuthProvider.Google, DeviceId = "google-device", DeviceType = (int)DeviceType.Android,
+            IdToken = $"google-test:sub-{Guid.NewGuid():N}|{email}|true|Test|Google"
+        });
+        Assert.False(login.RequiresRegistration);
+        Assert.Null(login.Tokens);
+        Assert.NotNull(login.TwoFactorChallenge);
+        Assert.Empty((await client.GetLinkedOAuthProvidersAsync(
+            new GetLinkedOAuthProvidersGrpcRequest(), headers: AuthHeaders(access))).Providers);
+
+        Assert.True(store.TryGetLatest(OtpChannel.Email, OtpPurpose.TwoFactor, email, out var code));
+        var tokens = await client.CompleteTwoFactorLoginAsync(new CompleteTwoFactorLoginGrpcRequest
+        {
+            ChallengeToken = login.TwoFactorChallenge.ChallengeToken, Code = code!, DeviceId = "google-device"
+        });
+        Assert.Equal(userId.ToString("D"), tokens.UserId);
+        Assert.Single((await client.GetLinkedOAuthProvidersAsync(
+            new GetLinkedOAuthProvidersGrpcRequest(), headers: AuthHeaders(tokens.AccessToken))).Providers);
     }
 
     [Fact]

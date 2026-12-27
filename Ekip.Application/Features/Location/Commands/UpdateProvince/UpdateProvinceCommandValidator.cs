@@ -12,18 +12,21 @@ public sealed class UpdateProvinceCommandValidator : AbstractValidator<UpdatePro
             .NotEmpty()
             .WithError(LocationErrors.InvalidProvinceId);
 
-        RuleFor(x => x.NativeName)
+        RuleFor(x => x.NativeName.Value)
             .NotEmpty()
             .MaximumLength(100)
-            .WithError(LocationErrors.InvalidNativeName);
+            .WithError(LocationErrors.InvalidNativeName)
+            .When(x => x.NativeName.IsSpecified);
 
-        RuleFor(x => x.EnglishName)
+        RuleFor(x => x.EnglishName.Value)
             .NotEmpty()
             .MaximumLength(100)
-            .WithError(LocationErrors.InvalidEnglishName);
+            .WithError(LocationErrors.InvalidEnglishName)
+            .When(x => x.EnglishName.IsSpecified);
 
-        RuleFor(x => x.DisplayOrder)
+        RuleFor(x => x.DisplayOrder.Value)
             .GreaterThanOrEqualTo(0)
-            .WithError(LocationErrors.InvalidDisplayOrder);
+            .WithError(LocationErrors.InvalidDisplayOrder)
+            .When(x => x.DisplayOrder.IsSpecified);
     }
 }

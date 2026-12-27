@@ -6,4 +6,5 @@ public sealed record OAuthLoginResultDto(
     DateTime? RegistrationTokenExpiresAtUtc,
     string? PrefillEmail,
     string? PrefillFirstName,
-    string? PrefillLastName);
+    string? PrefillLastName,
+    TwoFactorChallengeDto? Challenge = null);

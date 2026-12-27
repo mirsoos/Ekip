@@ -1,4 +1,4 @@
-﻿using Ekip.Application.Caching;
+﻿using Ekip.Application.Services.Auth;
 using Ekip.Application.Contracts;
 using Ekip.Application.DTOs.User;
 using Ekip.Application.Interfaces;
@@ -13,16 +13,11 @@ namespace Ekip.Application.Features.User.Commands.LoginWithPassword;
 
 internal sealed class LoginWithPasswordCommandHandler(
     IUserRepository userRepository,
-    IUserDeviceSessionRepository sessionRepository,
     IPasswordHasher passwordHasher,
-    ITokenService tokenService,
-    IIdempotencyService idempotencyService,
-    IUnitOfWork unitOfWork,
-    TimeProvider timeProvider) : ICommandHandler<LoginWithPasswordCommand, AuthTokensDto>
+    IUserSessionIssuer sessionIssuer,
+    TwoFactorLogin twoFactor) : ICommandHandler<LoginWithPasswordCommand, LoginResultDto>
 {
-    private static readonly TimeSpan DeviceLockTtl = TimeSpan.FromSeconds(15);
-
-    public async Task<Result<AuthTokensDto>> Handle(
+    public async Task<Result<LoginResultDto>> Handle(
         LoginWithPasswordCommand request,
         CancellationToken cancellationToken)
     {
@@ -44,89 +39,20 @@ internal sealed class LoginWithPasswordCommandHandler(
         if (account.AccountStatus == UserAccountStatus.Banned)
             return AuthErrors.AccountBanned;
 
-        var normalizedDeviceId = request.DeviceId.Trim();
-        var lockKey = RedisSchemaKey.LoginDeviceLock(account.Id, normalizedDeviceId);
-        var ownerToken = Guid.NewGuid().ToString("N");
+        var device = new DeviceLoginContext(request.DeviceId, request.DeviceType,
+            request.DeviceName, request.AppVersion, request.FcmPushToken, request.IpAddress);
 
-        var lockAcquired = await idempotencyService.TryAcquireLockAsync(
-            lockKey,
-            ownerToken,
-            DeviceLockTtl,
-            cancellationToken);
-
-        if (!lockAcquired)
-            return AuthErrors.InvalidCredentials;
-
-        try
+        if (account.TwoFactorEnabled)
         {
-            return await unitOfWork.ExecuteInTransactionAsync(async ct =>
-            {
-                var utcNow = timeProvider.GetUtcNow().UtcDateTime;
-                var refreshToken = tokenService.GenerateRefreshToken(utcNow);
-
-                var session = await sessionRepository.GetByUserAndDeviceForUpdateAsync(
-                    account.Id,
-                    normalizedDeviceId,
-                    ct);
-
-                if (session is null)
-                {
-                    var createResult = UserDeviceSession.Create(
-                        userId: account.Id,
-                        deviceId: normalizedDeviceId,
-                        deviceType: request.DeviceType,
-                        refreshTokenHash: refreshToken.TokenHash,
-                        expiresAtUtc: refreshToken.ExpiresAtUtc,
-                        utcNow: utcNow,
-                        deviceName: request.DeviceName,
-                        appVersion: request.AppVersion,
-                        fcmPushToken: request.FcmPushToken,
-                        ipAddress: request.IpAddress);
-
-                    if (createResult.IsFailure)
-                        return createResult.Error;
-
-                    session = createResult.Value;
-                    sessionRepository.Add(session);
-                }
-                else
-                {
-                    var reactivateResult = session.ReactivateForLogin(
-                        deviceType: request.DeviceType,
-                        newRefreshTokenHash: refreshToken.TokenHash,
-                        newExpiresAtUtc: refreshToken.ExpiresAtUtc,
-                        utcNow: utcNow,
-                        deviceName: request.DeviceName,
-                        appVersion: request.AppVersion,
-                        fcmPushToken: request.FcmPushToken,
-                        ipAddress: request.IpAddress);
-
-                    if (reactivateResult.IsFailure)
-                        return reactivateResult.Error;
-                }
-
-                await unitOfWork.SaveChangesAsync(ct);
-
-                var accessToken = tokenService.GenerateAccessToken(
-                    account.Id,
-                    session.Id,
-                    session.TokenVersion,
-                    utcNow);
-
-                return Result.Success(new AuthTokensDto(
-                    UserId: account.Id,
-                    SessionId: session.Id,
-                    AccessToken: accessToken.Token,
-                    AccessTokenExpiresAtUtc: accessToken.ExpiresAtUtc,
-                    RefreshToken: refreshToken.RawToken,
-                    RefreshTokenExpiresAtUtc: refreshToken.ExpiresAtUtc,
-                    TokenVersion: session.TokenVersion));
-            }, cancellationToken);
+            var challenge = await twoFactor.StartAsync(account, device, null, cancellationToken);
+            if (challenge.IsFailure) return challenge.Error;
+            return new LoginResultDto(null, challenge.Value);
         }
-        finally
-        {
-            await idempotencyService.ReleaseLockAsync(lockKey, ownerToken, CancellationToken.None);
-        }
+
+        var session = await sessionIssuer.IssueForExistingUserAsync(
+            account.Id, device, AuthErrors.InvalidCredentials, cancellationToken: cancellationToken);
+        if (session.IsFailure) return session.Error;
+        return new LoginResultDto(session.Value, null);
     }
 
     private async Task<UserAccount?> FindAccountAsync(

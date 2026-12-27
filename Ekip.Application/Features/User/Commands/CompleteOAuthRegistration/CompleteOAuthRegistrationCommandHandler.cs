@@ -1,4 +1,6 @@
 ﻿using Ekip.Application.Caching;
+using Ekip.Application.Services.Auth;
+using Ekip.Domain.Enums.User;
 using Ekip.Application.Contracts;
 using Ekip.Application.DTOs.User;
 using Ekip.Application.Interfaces;
@@ -15,6 +17,7 @@ using Ekip.Domain.ValueObjects.User;
 namespace Ekip.Application.Features.User.Commands.CompleteOAuthRegistration;
 
 internal sealed class CompleteOAuthRegistrationCommandHandler(
+    RegistrationProofs proofs,
     IUserRepository userRepository,
     IGamificationRepository gamificationRepository,
     ISubscriptionRepository subscriptionRepository,
@@ -61,6 +64,9 @@ internal sealed class CompleteOAuthRegistrationCommandHandler(
             Email? email = null;
             if (!string.IsNullOrWhiteSpace(pending.Email))
             {
+                if (!pending.EmailVerified)
+                    return AuthErrors.OAuthEmailUnverified;
+
                 var emailResult = Email.Create(pending.Email);
                 if (emailResult.IsFailure)
                     return emailResult.Error;
@@ -75,6 +81,10 @@ internal sealed class CompleteOAuthRegistrationCommandHandler(
                     return phoneResult.Error;
                 phoneNumber = phoneResult.Value;
             }
+
+            if (phoneNumber is not null && !await proofs.MatchesAsync(
+                    OtpChannel.Sms, phoneNumber.Value, request.PhoneVerificationToken, cancellationToken))
+                return AuthErrors.RegistrationProofInvalid;
 
             var providerKey = pending.Provider.ToProviderKey();
             var oauthLoginResult = OAuthProviderLogin.Create(
@@ -158,7 +168,10 @@ internal sealed class CompleteOAuthRegistrationCommandHandler(
             }, cancellationToken);
 
             if (tokensResult.IsSuccess)
+            {
                 await cacheService.RemoveAsync(ticketKey, CancellationToken.None);
+                if (phoneNumber is not null) await proofs.RemoveAsync(request.PhoneVerificationToken!);
+            }
 
             return tokensResult;
         }

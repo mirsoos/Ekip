@@ -12,30 +12,36 @@ public sealed class UpdateCityCommandValidator : AbstractValidator<UpdateCityCom
             .NotEmpty()
             .WithError(LocationErrors.InvalidCityId);
 
-        RuleFor(x => x.NativeName)
+        RuleFor(x => x.NativeName.Value)
             .NotEmpty()
             .MaximumLength(100)
-            .WithError(LocationErrors.InvalidNativeName);
+            .WithError(LocationErrors.InvalidNativeName)
+            .When(x => x.NativeName.IsSpecified);
 
-        RuleFor(x => x.EnglishName)
+        RuleFor(x => x.EnglishName.Value)
             .NotEmpty()
             .MaximumLength(100)
-            .WithError(LocationErrors.InvalidEnglishName);
+            .WithError(LocationErrors.InvalidEnglishName)
+            .When(x => x.EnglishName.IsSpecified);
 
-        RuleFor(x => x.Latitude)
+        RuleFor(x => x.Latitude.Value)
             .Must(lat => double.IsFinite(lat) && lat is >= -90.0 and <= 90.0)
-            .WithError(LocationErrors.InvalidLatitude);
+            .WithError(LocationErrors.InvalidLatitude)
+            .When(x => x.Latitude.IsSpecified);
 
-        RuleFor(x => x.Longitude)
+        RuleFor(x => x.Longitude.Value)
             .Must(lng => double.IsFinite(lng) && lng is >= -180.0 and <= 180.0)
-            .WithError(LocationErrors.InvalidLongitude);
+            .WithError(LocationErrors.InvalidLongitude)
+            .When(x => x.Longitude.IsSpecified);
 
-        RuleFor(x => x.DefaultZoomLevel)
+        RuleFor(x => x.DefaultZoomLevel.Value)
             .Must(z => double.IsFinite(z) && z is >= 1.0 and <= 22.0)
-            .WithError(LocationErrors.InvalidZoomLevel);
+            .WithError(LocationErrors.InvalidZoomLevel)
+            .When(x => x.DefaultZoomLevel.IsSpecified);
 
-        RuleFor(x => x.DisplayOrder)
+        RuleFor(x => x.DisplayOrder.Value)
             .GreaterThanOrEqualTo(0)
-            .WithError(LocationErrors.InvalidDisplayOrder);
+            .WithError(LocationErrors.InvalidDisplayOrder)
+            .When(x => x.DisplayOrder.IsSpecified);
     }
 }

@@ -1,5 +1,7 @@
 syntax = "proto3";
 
+import "google/protobuf/field_mask.proto";
+
 option csharp_namespace = "Ekip.Api.Grpc.Billing";
 
 package ekip.billing.v1;
@@ -39,10 +41,15 @@ message CreateWalletGrpcResponse {
   string wallet_id = 1;
 }
 
+message WalletSettingsPatch {
+  optional string label = 1;
+  optional bool is_default = 2;
+}
+
 message UpdateWalletSettingsGrpcRequest {
   string wallet_id = 1;
-  optional string label = 2;
-  bool is_default = 3;
+  WalletSettingsPatch patch = 2;
+  google.protobuf.FieldMask update_mask = 3;
 }
 
 message WalletIdGrpcRequest {

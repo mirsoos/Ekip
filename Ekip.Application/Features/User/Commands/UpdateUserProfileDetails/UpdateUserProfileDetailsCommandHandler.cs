@@ -24,13 +24,15 @@ internal sealed class UpdateProfileDetailsCommandHandler(
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;
 
         var detailsResult = profile.UpdateDetails(
-            firstName: request.FirstName,
-            lastName: request.LastName,
-            bio: request.Bio,
-            jobTitle: request.JobTitle,
-            cityId: request.CityId,
-            mbtiTypes: request.MbtiTypes,
-            utcNow: utcNow);
+            firstName: request.FirstName.ValueOr(profile.FirstName),
+            lastName: request.LastName.ValueOr(profile.LastName),
+            bio: request.Bio.ValueOr(profile.Bio),
+            jobTitle: request.JobTitle.ValueOr(profile.JobTitle),
+            cityId: request.CityId.ValueOr(profile.CityId),
+            mbtiTypes: request.MbtiTypes.ValueOr(profile.MbtiTypes),
+            utcNow: utcNow,
+            birthDate: request.BirthDate.IsSpecified ? request.BirthDate.Value : null,
+            gender: request.UserGender.IsSpecified ? request.UserGender.Value : null);
 
         if (detailsResult.IsFailure)
             return detailsResult.Error;

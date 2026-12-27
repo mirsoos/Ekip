@@ -1,4 +1,5 @@
-﻿using Ekip.Application.Caching;
+﻿using Ekip.Application.Services.Auth;
+using Ekip.Application.Caching;
 using Ekip.Application.Contracts;
 using Ekip.Application.DTOs.User;
 using Ekip.Application.Interfaces;
@@ -12,6 +13,7 @@ using Ekip.Domain.ValueObjects.User;
 namespace Ekip.Application.Features.User.Commands.LoginWithOAuth;
 
 internal sealed class LoginWithOAuthCommandHandler(
+    TwoFactorLogin twoFactor,
     IOAuthTokenValidator oauthTokenValidator,
     IUserRepository userRepository,
     IUserSessionIssuer sessionIssuer,
@@ -64,6 +66,13 @@ internal sealed class LoginWithOAuthCommandHandler(
                 request.AppVersion,
                 request.FcmPushToken,
                 request.IpAddress);
+
+            if (account.TwoFactorEnabled)
+            {
+                var challenge = await twoFactor.StartAsync(account, device, identity, cancellationToken);
+                if (challenge.IsFailure) return challenge.Error;
+                return new OAuthLoginResultDto(false, null, null, null, null, null, null, challenge.Value);
+            }
 
             Func<DateTime, CancellationToken, Task<Result>>? autoLinkAction = shouldAutoLink
                 ? (utcNow, ct) => AutoLinkAccountAsync(accountId, providerKey, identity, utcNow, ct)

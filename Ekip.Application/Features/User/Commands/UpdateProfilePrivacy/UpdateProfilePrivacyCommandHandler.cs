@@ -22,7 +22,7 @@ internal sealed class UpdateProfilePrivacyCommandHandler(
             if (profile is null)
                 return UserErrors.ProfileNotFound;
 
-            profile.UpdatePrivacy(request.IsSearchable, request.ShowContacts, request.ShowLastSeen);
+            profile.UpdatePrivacy(request.IsSearchable.ValueOr(profile.IsSearchable), request.ShowContacts.ValueOr(profile.ShowContacts), request.ShowLastSeen.ValueOr(profile.ShowLastSeen));
             await unitOfWork.SaveChangesAsync(ct);
             return Result.Success();
         }, cancellationToken);

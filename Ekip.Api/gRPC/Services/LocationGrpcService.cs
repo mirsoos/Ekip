@@ -184,17 +184,19 @@ public sealed class LocationGrpcService(ISender sender) : LocationGrpc.LocationG
             ? parsedCountryId
             : Guid.Empty;
 
+        var patch = request.Patch ?? throw PatchMask.Invalid("Missing patch.");
+        var mask = new PatchMask(request.UpdateMask,
+            "native_name", "english_name", "iso_code", "phone_prefix", "currency_code", "default_time_zone_id", "display_order", "is_active");
         var command = new UpdateCountryCommand(
             CountryId: countryId,
-            NativeName: request.NativeName,
-            EnglishName: request.EnglishName,
-            IsoCode: request.IsoCode,
-            PhonePrefix: request.PhonePrefix,
-            CurrencyCode: request.CurrencyCode,
-            DefaultTimeZoneId: request.DefaultTimeZoneId,
-            DisplayOrder: request.DisplayOrder,
-            IsActive: request.IsActive);
-
+            NativeName: mask.Read<string>("native_name", patch.HasNativeName, patch.NativeName),
+            EnglishName: mask.Read<string>("english_name", patch.HasEnglishName, patch.EnglishName),
+            IsoCode: mask.Read<string>("iso_code", patch.HasIsoCode, patch.IsoCode),
+            PhonePrefix: mask.Read<string>("phone_prefix", patch.HasPhonePrefix, patch.PhonePrefix),
+            CurrencyCode: mask.Read<string>("currency_code", patch.HasCurrencyCode, patch.CurrencyCode),
+            DefaultTimeZoneId: mask.Read<string>("default_time_zone_id", patch.HasDefaultTimeZoneId, patch.DefaultTimeZoneId),
+            DisplayOrder: mask.Read<int>("display_order", patch.HasDisplayOrder, patch.DisplayOrder),
+            IsActive: mask.Read<bool>("is_active", patch.HasIsActive, patch.IsActive));
         var result = await sender.Send(command, context.CancellationToken);
         result.EnsureSuccess();
 
@@ -232,13 +234,15 @@ public sealed class LocationGrpcService(ISender sender) : LocationGrpc.LocationG
             ? parsedProvinceId
             : Guid.Empty;
 
+        var patch = request.Patch ?? throw PatchMask.Invalid("Missing patch.");
+        var mask = new PatchMask(request.UpdateMask,
+            "native_name", "english_name", "display_order", "is_active");
         var command = new UpdateProvinceCommand(
             ProvinceId: provinceId,
-            NativeName: request.NativeName,
-            EnglishName: request.EnglishName,
-            DisplayOrder: request.DisplayOrder,
-            IsActive: request.IsActive);
-
+            NativeName: mask.Read<string>("native_name", patch.HasNativeName, patch.NativeName),
+            EnglishName: mask.Read<string>("english_name", patch.HasEnglishName, patch.EnglishName),
+            DisplayOrder: mask.Read<int>("display_order", patch.HasDisplayOrder, patch.DisplayOrder),
+            IsActive: mask.Read<bool>("is_active", patch.HasIsActive, patch.IsActive));
         var result = await sender.Send(command, context.CancellationToken);
         result.EnsureSuccess();
 
@@ -284,16 +288,18 @@ public sealed class LocationGrpcService(ISender sender) : LocationGrpc.LocationG
             ? parsedCityId
             : Guid.Empty;
 
+        var patch = request.Patch ?? throw PatchMask.Invalid("Missing patch.");
+        var mask = new PatchMask(request.UpdateMask,
+            "native_name", "english_name", "latitude", "longitude", "default_zoom_level", "display_order", "is_active");
         var command = new UpdateCityCommand(
             CityId: cityId,
-            NativeName: request.NativeName,
-            EnglishName: request.EnglishName,
-            Latitude: request.Latitude,
-            Longitude: request.Longitude,
-            DefaultZoomLevel: request.DefaultZoomLevel,
-            DisplayOrder: request.DisplayOrder,
-            IsActive: request.IsActive);
-
+            NativeName: mask.Read<string>("native_name", patch.HasNativeName, patch.NativeName),
+            EnglishName: mask.Read<string>("english_name", patch.HasEnglishName, patch.EnglishName),
+            Latitude: mask.Read<double>("latitude", patch.HasLatitude, patch.Latitude),
+            Longitude: mask.Read<double>("longitude", patch.HasLongitude, patch.Longitude),
+            DefaultZoomLevel: mask.Read<double>("default_zoom_level", patch.HasDefaultZoomLevel, patch.DefaultZoomLevel),
+            DisplayOrder: mask.Read<int>("display_order", patch.HasDisplayOrder, patch.DisplayOrder),
+            IsActive: mask.Read<bool>("is_active", patch.HasIsActive, patch.IsActive));
         var result = await sender.Send(command, context.CancellationToken);
         result.EnsureSuccess();
 

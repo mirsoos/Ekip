@@ -28,6 +28,7 @@ internal sealed class UserQueries(ISqlConnectionFactory connectionFactory) : IUs
             p.user_gender AS UserGender,
             p.birth_date AS BirthDate,
             p.city_id AS CityId,
+            c.native_name AS CityName,
             p.avatar_asset_id AS AvatarAssetId,
             p.banner_asset_id AS BannerAssetId,
             p.bio AS Bio,
@@ -50,7 +51,8 @@ internal sealed class UserQueries(ISqlConnectionFactory connectionFactory) : IUs
             p.created_at_utc AS CreatedAtUtc
         FROM user_account u
         INNER JOIN user_profile p ON p.user_id = u.id
-        LEFT JOIN user_gamification_summary g ON g.user_id = u.id
+        LEFT JOIN city c ON c.id = p.city_id
+            LEFT JOIN user_gamification_summary g ON g.user_id = u.id
         WHERE u.id = @UserId AND u.is_deleted = false;
         """;
 
@@ -149,7 +151,7 @@ internal sealed class UserQueries(ISqlConnectionFactory connectionFactory) : IUs
             row.NextLevelXp,
             row.PublicScore,
             row.RatingsCount,
-            row.CreatedAtUtc);
+            row.CreatedAtUtc, row.CityName);
     }
 
     private const string GetRelationStatusSql = """
@@ -617,6 +619,7 @@ internal sealed class UserQueries(ISqlConnectionFactory connectionFactory) : IUs
         public string LastName { get; init; } = null!;
         public int UserGender { get; init; }
         public object BirthDate { get; init; } = null!;
+        public string? CityName { get; init; }
         public Guid? CityId { get; init; }
         public Guid? AvatarAssetId { get; init; }
         public Guid? BannerAssetId { get; init; }

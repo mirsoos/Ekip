@@ -21,7 +21,7 @@ internal sealed class UpdateCountryCommandHandler(
             return LocationErrors.CountryNotFound;
 
         if (await locationRepository.IsCountryIsoCodeTakenAsync(
-                request.IsoCode,
+                request.IsoCode.ValueOr(country.IsoCode),
                 excludeCountryId: country.Id,
                 cancellationToken: cancellationToken))
         {
@@ -29,8 +29,8 @@ internal sealed class UpdateCountryCommandHandler(
         }
 
         if (await locationRepository.IsCountryNameTakenAsync(
-                request.EnglishName,
-                request.NativeName,
+                request.EnglishName.ValueOr(country.EnglishName),
+                request.NativeName.ValueOr(country.NativeName),
                 excludeCountryId: country.Id,
                 cancellationToken: cancellationToken))
         {
@@ -41,14 +41,14 @@ internal sealed class UpdateCountryCommandHandler(
         var wasActive = country.IsActive;
 
         var updateResult = country.Update(
-            nativeName: request.NativeName,
-            englishName: request.EnglishName,
-            isoCode: request.IsoCode,
-            phonePrefix: request.PhonePrefix,
-            currencyCode: request.CurrencyCode,
-            defaultTimeZoneId: request.DefaultTimeZoneId,
-            displayOrder: request.DisplayOrder,
-            isActive: request.IsActive);
+            nativeName: request.NativeName.ValueOr(country.NativeName),
+            englishName: request.EnglishName.ValueOr(country.EnglishName),
+            isoCode: request.IsoCode.ValueOr(country.IsoCode),
+            phonePrefix: request.PhonePrefix.ValueOr(country.PhonePrefix),
+            currencyCode: request.CurrencyCode.ValueOr(country.CurrencyCode),
+            defaultTimeZoneId: request.DefaultTimeZoneId.ValueOr(country.DefaultTimeZoneId),
+            displayOrder: request.DisplayOrder.ValueOr(country.DisplayOrder),
+            isActive: request.IsActive.ValueOr(country.IsActive));
 
         if (updateResult.IsFailure)
             return updateResult.Error;

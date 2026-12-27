@@ -17,9 +17,9 @@ public sealed class UpdateWalletSettingsCommandValidator : AbstractValidator<Upd
             .NotEmpty()
             .WithError(BillingErrors.InvalidWalletId);
 
-        RuleFor(x => x.Label)
+        RuleFor(x => x.Label.Value)
             .MaximumLength(60)
             .WithError(BillingErrors.InvalidWalletLabel)
-            .When(x => !string.IsNullOrWhiteSpace(x.Label));
+            .When(x => x.Label.IsSpecified);
     }
 }

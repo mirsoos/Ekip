@@ -5,9 +5,11 @@ namespace Ekip.Application.Features.User.Commands.UpdateProfileDetails;
 
 public sealed record UpdateProfileDetailsCommand(
     Guid UserId,
-    string FirstName,
-    string LastName,
-    string? Bio = null,
-    string? JobTitle = null,
-    Guid? CityId = null,
-    PersonalMbtiTypes? MbtiTypes = null) : ICommand;
+    PatchField<string> FirstName,
+    PatchField<string> LastName,
+    PatchField<string?> Bio = default,
+    PatchField<string?> JobTitle = default,
+    PatchField<Guid?> CityId = default,
+    PatchField<PersonalMbtiTypes?> MbtiTypes = default,
+    PatchField<DateOnly> BirthDate = default,
+    PatchField<Gender> UserGender = default) : ICommand;

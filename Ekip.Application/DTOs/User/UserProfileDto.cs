@@ -28,4 +28,5 @@ public sealed record UserProfileDto(
     int NextLevelXp,
     decimal PublicScore,
     int RatingsCount,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    string? CityName = null);

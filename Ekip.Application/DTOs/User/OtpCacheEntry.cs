@@ -2,4 +2,5 @@
 public sealed record OtpCacheEntry(
     string CodeHash,
     int FailedAttempts,
-    DateTime ExpiresAtUtc);
+    DateTime ExpiresAtUtc,
+    string? ChallengeHash = null);

@@ -11,13 +11,16 @@ namespace Ekip.IntegrationTests.Infrastructure;
 
 public sealed class IntegrationTestWebAppFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private const string TestDbConnectionString =
+    private static readonly string TestDbConnectionString =
+        Environment.GetEnvironmentVariable("EKIP_TEST_TESTDB") ??
         "Host=localhost;Port=5432;Database=ekip_integration_tests;Username=postgres;Password=EkipDevPass123!;Include Error Detail=true;";
 
-    private const string RedisConnectionString =
+    private static readonly string RedisConnectionString =
+        Environment.GetEnvironmentVariable("EKIP_TEST_REDIS") ??
         "localhost:6379,password=EkipDevPass123!";
 
-    private const string RabbitMqConnectionString =
+    private static readonly string RabbitMqConnectionString =
+        Environment.GetEnvironmentVariable("EKIP_TEST_RABBITMQ") ??
         "amqp://ekip:EkipDevPass123!@localhost:5672";
 
     public IntegrationTestWebAppFactory()

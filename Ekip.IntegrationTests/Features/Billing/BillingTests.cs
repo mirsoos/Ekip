@@ -87,6 +87,17 @@ public sealed class BillingTests(IntegrationTestWebAppFactory factory)
             headers: AuthHeaders(user1Token));
         var irrWalletId = irrResp.WalletId;
 
+        await billingClient.UpdateWalletSettingsAsync(new UpdateWalletSettingsGrpcRequest
+        {
+            WalletId = irrWalletId,
+            Patch = new WalletSettingsPatch { Label = "Updated label" },
+            UpdateMask = new Google.Protobuf.WellKnownTypes.FieldMask { Paths = { "label" } }
+        }, AuthHeaders(user1Token), cancellationToken: TestContext.Current.CancellationToken);
+        var renamed = await billingClient.GetMyWalletsAsync(new GetMyWalletsGrpcRequest(),
+            AuthHeaders(user1Token), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(renamed.Items.Single().IsDefault);
+        Assert.Equal("Updated label", renamed.Items.Single().Label);
+
         // Duplicate currency rejected
         var dupCurrencyEx = await Assert.ThrowsAsync<RpcException>(async () =>
         {
@@ -135,7 +146,12 @@ public sealed class BillingTests(IntegrationTestWebAppFactory factory)
         var accessDeniedEx = await Assert.ThrowsAsync<RpcException>(async () =>
         {
             await billingClient.UpdateWalletSettingsAsync(
-                new UpdateWalletSettingsGrpcRequest { WalletId = irrWalletId, Label = "Hacked", IsDefault = false },
+                new UpdateWalletSettingsGrpcRequest
+        {
+            WalletId = irrWalletId,
+            Patch = new WalletSettingsPatch { Label = "Hacked", IsDefault = false },
+            UpdateMask = new Google.Protobuf.WellKnownTypes.FieldMask { Paths = { "label", "is_default" } }
+        },
                 headers: AuthHeaders(user2Token));
         });
         AssertRpcError(accessDeniedEx, StatusCode.PermissionDenied, "BILLING.WALLET_ACCESS_DENIED");

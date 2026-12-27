@@ -8,6 +8,7 @@ using Ekip.Domain.Enums.Admin;
 using Ekip.Domain.Enums.User;
 using Ekip.Domain.ValueObjects.Ekip;
 using Ekip.Domain.ValueObjects.Subscription;
+using Ekip.Infrastructure.Notifications;
 using Ekip.Persistence.Context;
 using Grpc.Core;
 using Grpc.Net.Client;
@@ -28,6 +29,22 @@ public abstract class IntegrationTestBase(IntegrationTestWebAppFactory factory)
             "http://localhost",
             new GrpcChannelOptions { HttpClient = Factory.CreateDefaultClient() });
 
+    protected async Task<string> VerifyContactAsync(
+        UserGrpc.UserGrpcClient client, OtpChannel channel, string identifier)
+    {
+        await client.RequestOtpAsync(new RequestOtpGrpcRequest
+        {
+            Channel = (int)channel, Identifier = identifier, Purpose = (int)OtpPurpose.RegisterVerification
+        });
+        var store = Factory.Services.GetRequiredService<DeterministicOtpStore>();
+        Assert.True(store.TryGetLatest(channel, OtpPurpose.RegisterVerification, identifier, out var code));
+        var verified = await client.VerifyRegisterOtpAsync(new VerifyRegisterOtpGrpcRequest
+        {
+            Channel = (int)channel, Identifier = identifier, Code = code!
+        });
+        return verified.VerificationToken;
+    }
+
     protected async Task<Guid> RegisterTestUserAsync(
         UserGrpc.UserGrpcClient userClient,
         string prefix = "user",
@@ -46,7 +63,8 @@ public abstract class IntegrationTestBase(IntegrationTestWebAppFactory factory)
             LastName = prefix,
             UserGender = (int)gender,
             BirthDate = birthDate,
-            Email = $"{prefix}_{suffix}@ekip.app"
+            Email = $"{prefix}_{suffix}@ekip.app",
+            EmailVerificationToken = await VerifyContactAsync(userClient, OtpChannel.Email, $"{prefix}_{suffix}@ekip.app")
         });
 
         return Guid.Parse(response.UserId);

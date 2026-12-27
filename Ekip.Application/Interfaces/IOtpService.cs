@@ -13,12 +13,14 @@ public interface IOtpService
         OtpChannel channel,
         string targetIdentifier,
         string storageKey,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? challengeHash = null);
 
     Task<Result> VerifyAndConsumeAsync(
         string storageKey,
         string code,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? challengeHash = null);
 
     OtpDispatchResultDto CreateNeutralDispatchResponse();
 }
