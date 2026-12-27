@@ -5,6 +5,7 @@ using Ekip.Application.Interfaces;
 using Ekip.Application.Interfaces.Repositories.User;
 using Ekip.Domain.Entities.User;
 using Ekip.Domain.Enums.User;
+using Ekip.Domain.Errors.Auth;
 using Ekip.Domain.Errors.User;
 using Ekip.Domain.Results;
 using Ekip.Domain.ValueObjects.User;
@@ -54,6 +55,9 @@ internal sealed class RequestOtpCommandHandler(
 
         if (request.Purpose == OtpPurpose.ResetPassword && account.AccountStatus != UserAccountStatus.Active)
             return otpService.CreateNeutralDispatchResponse();
+
+        if (request.Purpose == OtpPurpose.Login && account.TwoFactorEnabled)
+            return AuthErrors.PrimaryLoginRequired;
 
         return await otpService.SendAsync(
             request.Purpose,

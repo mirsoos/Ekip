@@ -392,17 +392,12 @@ public sealed class OtpGrpcTests(IntegrationTestWebAppFactory factory)
         Assert.NotEmpty(session.AccessToken);
         await AssertInvalidChallenge();
 
-        await userClient.RequestOtpAsync(new RequestOtpGrpcRequest
+        var denied = await Assert.ThrowsAsync<RpcException>(() => userClient.RequestOtpAsync(new RequestOtpGrpcRequest
         {
             Purpose = (int)OtpPurpose.Login, Channel = (int)OtpChannel.Email, Identifier = email
-        });
-        Assert.True(otpStore.TryGetLatest(OtpChannel.Email, OtpPurpose.Login, email, out var singleCode));
-        var denied = await Assert.ThrowsAsync<RpcException>(() => userClient.LoginWithOtpAsync(new LoginWithOtpGrpcRequest
-        {
-            Channel = (int)OtpChannel.Email, Identifier = email, Code = singleCode!,
-            DeviceId = "otp-device", DeviceType = (int)DeviceType.Android
         }).ResponseAsync);
         AssertRpcError(denied, StatusCode.PermissionDenied, AuthErrors.PrimaryLoginRequired.Code);
+        Assert.False(otpStore.TryGetLatest(OtpChannel.Email, OtpPurpose.Login, email, out _));
 
         // 3. Unauthenticated request rejected
         var unauthEx = await Assert.ThrowsAsync<RpcException>(() =>
