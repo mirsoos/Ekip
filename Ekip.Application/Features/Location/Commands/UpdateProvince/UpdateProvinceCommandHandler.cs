@@ -22,8 +22,8 @@ internal sealed class UpdateProvinceCommandHandler(
 
         if (await locationRepository.IsProvinceNameTakenAsync(
                 province.CountryId,
-                request.EnglishName,
-                request.NativeName,
+                request.EnglishName.ValueOr(province.EnglishName),
+                request.NativeName.ValueOr(province.NativeName),
                 excludeProvinceId: province.Id,
                 cancellationToken: cancellationToken))
         {
@@ -31,10 +31,10 @@ internal sealed class UpdateProvinceCommandHandler(
         }
 
         var updateResult = province.Update(
-            nativeName: request.NativeName,
-            englishName: request.EnglishName,
-            displayOrder: request.DisplayOrder,
-            isActive: request.IsActive);
+            nativeName: request.NativeName.ValueOr(province.NativeName),
+            englishName: request.EnglishName.ValueOr(province.EnglishName),
+            displayOrder: request.DisplayOrder.ValueOr(province.DisplayOrder),
+            isActive: request.IsActive.ValueOr(province.IsActive));
 
         if (updateResult.IsFailure)
             return updateResult.Error;

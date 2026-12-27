@@ -72,11 +72,12 @@ public sealed class UserProfileTests(IntegrationTestWebAppFactory factory)
 
         await userClient.UpdateProfileDetailsAsync(new UpdateProfileDetailsGrpcRequest
         {
-            FirstName = "Sohrab-Ali",
+            Patch = new ProfileDetailsPatch { FirstName = "Sohrab-Ali",
             LastName = "Sepehri-Nia",
             Bio = "Water, foot of the poplar, clean air.",
             JobTitle = "Poet & Painter",
-            MbtiTypes = (int)PersonalMbtiTypes.INFP
+            MbtiTypes = (int)PersonalMbtiTypes.INFP },
+            UpdateMask = new Google.Protobuf.WellKnownTypes.FieldMask { Paths = { "first_name", "last_name", "bio", "job_title", "mbti_types" } }
         }, headers: AuthHeaders(token));
 
         var finalProfile = await userClient.GetUserProfileAsync(
@@ -85,6 +86,102 @@ public sealed class UserProfileTests(IntegrationTestWebAppFactory factory)
         Assert.Equal("Sohrab-Ali", finalProfile.FirstName);
         Assert.Equal("Water, foot of the poplar, clean air.", finalProfile.Bio);
         Assert.Equal((int)PersonalMbtiTypes.INFP, finalProfile.MbtiTypes);
+    }
+
+    [Fact]
+    public async Task PrivateProfileAndOnboardingPersistAcrossRequests()
+    {
+        using var channel = CreateGrpcChannel();
+        var client = new UserGrpc.UserGrpcClient(channel);
+        var (_, token) = await RegisterAndLoginTestUserAsync(client, "private");
+        var ct = TestContext.Current.CancellationToken;
+        var me = await client.GetMyProfileAsync(new GetMyProfileGrpcRequest(), AuthHeaders(token), cancellationToken: ct);
+        Assert.True(me.HasEmail);
+        Assert.False(me.HasCompletedTour);
+        var city = await GetOrCreateTestCityIdAsync();
+        var patch = new UpdateProfileDetailsGrpcRequest
+        {
+            Patch = new ProfileDetailsPatch { BirthDate = "2001-02-03", UserGender = (int)Gender.Female, CityId = city.ToString() },
+            UpdateMask = new Google.Protobuf.WellKnownTypes.FieldMask { Paths = { "birth_date", "user_gender", "city_id" } }
+        };
+        await client.UpdateProfileDetailsAsync(patch, AuthHeaders(token), cancellationToken: ct);
+        patch.Patch.BirthDate = "2099-01-01";
+        await Assert.ThrowsAsync<RpcException>(() => client.UpdateProfileDetailsAsync(patch, AuthHeaders(token), cancellationToken: ct).ResponseAsync);
+        for (var i = 0; i < 2; i++)
+            await client.CompleteOnboardingAsync(new CompleteOnboardingGrpcRequest(), AuthHeaders(token), cancellationToken: ct);
+        me = await client.GetMyProfileAsync(new GetMyProfileGrpcRequest(), AuthHeaders(token), cancellationToken: ct);
+        Assert.True(me.HasCompletedTour);
+        Assert.Equal("2001-02-03", me.Profile.BirthDate);
+        Assert.Equal((int)Gender.Female, me.Profile.UserGender);
+        Assert.NotEmpty(me.Profile.CityName);
+    }
+
+    [Fact]
+    public async Task ChangingJobPreservesOmittedProfileFields()
+    {
+        using var channel = CreateGrpcChannel();
+        var client = new UserGrpc.UserGrpcClient(channel);
+        var (id, token) = await RegisterAndLoginTestUserAsync(client, "profile_patch");
+        var city = (await GetOrCreateTestCityIdAsync()).ToString("D");
+        var ct = TestContext.Current.CancellationToken;
+        await client.UpdateProfileDetailsAsync(new UpdateProfileDetailsGrpcRequest
+        {
+            Patch = new ProfileDetailsPatch { FirstName = "Test", LastName = "User", Bio = "Keep this",
+            CityId = city, JobTitle = "Painter", MbtiTypes = (int)PersonalMbtiTypes.INFP },
+            UpdateMask = new Google.Protobuf.WellKnownTypes.FieldMask { Paths = { "first_name", "last_name", "bio", "city_id", "job_title", "mbti_types" } }
+        }, headers: AuthHeaders(token), cancellationToken: ct);
+
+        await client.UpdateProfileDetailsAsync(new UpdateProfileDetailsGrpcRequest
+        {
+            Patch = new ProfileDetailsPatch { FirstName = "Test", LastName = "User", JobTitle = "Poet" },
+            UpdateMask = new Google.Protobuf.WellKnownTypes.FieldMask { Paths = { "first_name", "last_name", "job_title" } }
+        }, headers: AuthHeaders(token), cancellationToken: ct);
+
+        var profile = await client.GetUserProfileAsync(
+            new GetUserProfileGrpcRequest { UserId = id.ToString("D") },
+            headers: AuthHeaders(token), cancellationToken: ct);
+        Assert.Equal("Poet", profile.JobTitle);
+        Assert.Equal("Keep this", profile.Bio);
+        Assert.Equal(city, profile.CityId);
+        Assert.Equal((int)PersonalMbtiTypes.INFP, profile.MbtiTypes);
+    }
+
+    [Fact]
+    public async Task PatchRejectsUnknownPathsAndSupportsExplicitClearAndFalse()
+    {
+        using var channel = CreateGrpcChannel();
+        var client = new UserGrpc.UserGrpcClient(channel);
+        var (id, token) = await RegisterAndLoginTestUserAsync(client, "patch");
+        var ct = TestContext.Current.CancellationToken;
+        var request = new UpdateProfileDetailsGrpcRequest
+        {
+            Patch = new ProfileDetailsPatch { Bio = "original" },
+            UpdateMask = new Google.Protobuf.WellKnownTypes.FieldMask()
+        };
+        async Task Invalid()
+        {
+            var error = await Assert.ThrowsAsync<RpcException>(() =>
+                client.UpdateProfileDetailsAsync(request, AuthHeaders(token), cancellationToken: ct).ResponseAsync);
+            Assert.Equal(StatusCode.InvalidArgument, error.StatusCode);
+        }
+        await Invalid();
+        request.UpdateMask.Paths.Add("user_id");
+        await Invalid();
+        request.UpdateMask.Paths[0] = "bio";
+        await client.UpdateProfileDetailsAsync(request, AuthHeaders(token), cancellationToken: ct);
+        request.Patch.ClearBio();
+        await client.UpdateProfileDetailsAsync(request, AuthHeaders(token), cancellationToken: ct);
+        await client.UpdateProfilePrivacyAsync(new UpdateProfilePrivacyGrpcRequest
+        {
+            Patch = new ProfilePrivacyPatch { ShowLastSeen = false },
+            UpdateMask = new Google.Protobuf.WellKnownTypes.FieldMask { Paths = { "show_last_seen" } }
+        }, AuthHeaders(token), cancellationToken: ct);
+        var profile = await client.GetUserProfileAsync(new GetUserProfileGrpcRequest { UserId = id.ToString() },
+            AuthHeaders(token), cancellationToken: ct);
+        Assert.False(profile.HasBio);
+        Assert.False(profile.ShowLastSeen);
+        Assert.True(profile.IsSearchable);
+        Assert.True(profile.ShowContacts);
     }
 
     [Fact]
@@ -139,10 +236,11 @@ public sealed class UserProfileTests(IntegrationTestWebAppFactory factory)
         var invalidNameEx = await Assert.ThrowsAsync<RpcException>(async () =>
         {
             await userClient.UpdateProfileDetailsAsync(new UpdateProfileDetailsGrpcRequest
-            {
-                FirstName = "   ",
-                LastName = "ValidLastName"
-            }, headers: AuthHeaders(token));
+        {
+            Patch = new ProfileDetailsPatch { FirstName = "   ",
+                LastName = "ValidLastName" },
+            UpdateMask = new Google.Protobuf.WellKnownTypes.FieldMask { Paths = { "first_name", "last_name" } }
+        }, headers: AuthHeaders(token));
         });
         AssertRpcError(invalidNameEx, StatusCode.InvalidArgument, "USER.INVALID_FIRST_NAME");
     }

@@ -25,7 +25,8 @@ internal sealed class OtpService(
         OtpChannel channel,
         string targetIdentifier,
         string storageKey,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? challengeHash = null)
     {
         var lockKey = RedisSchemaKey.OtpLock(storageKey);
         var ownerToken = Guid.NewGuid().ToString("N");
@@ -62,7 +63,8 @@ internal sealed class OtpService(
             var entry = new OtpCacheEntry(
                 CodeHash: codeHash,
                 FailedAttempts: 0,
-                ExpiresAtUtc: expiresAtUtc);
+                ExpiresAtUtc: expiresAtUtc,
+                ChallengeHash: challengeHash);
 
             await cacheService.SetAsync(storageKey, entry, policy.CodeExpiration, cancellationToken);
             await cacheService.SetAsync(cooldownKey, resendAtUtc, policy.ResendCooldown, cancellationToken);
@@ -81,7 +83,8 @@ internal sealed class OtpService(
     public async Task<Result> VerifyAndConsumeAsync(
         string storageKey,
         string code,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? challengeHash = null)
     {
         var lockKey = RedisSchemaKey.OtpLock(storageKey);
         var ownerToken = Guid.NewGuid().ToString("N");
@@ -92,7 +95,7 @@ internal sealed class OtpService(
         try
         {
             var entry = await cacheService.GetAsync<OtpCacheEntry>(storageKey, cancellationToken);
-            if (entry is null)
+            if (entry is null || entry.ChallengeHash != challengeHash)
                 return AuthErrors.OtpInvalidOrExpired;
 
             var utcNow = timeProvider.GetUtcNow().UtcDateTime;

@@ -44,6 +44,8 @@ public sealed class UserRegistrationTests(IntegrationTestWebAppFactory factory)
             Email = $"inviter_{Guid.NewGuid():N}"[..20] + "@ekip.app"
         };
 
+        registerInviterRequest.EmailVerificationToken =
+            await VerifyContactAsync(userClient, OtpChannel.Email, registerInviterRequest.Email);
         var inviterResponse1 = await userClient.RegisterUserAsync(registerInviterRequest);
         var inviterResponse2 = await userClient.RegisterUserAsync(registerInviterRequest);
 
@@ -83,6 +85,8 @@ public sealed class UserRegistrationTests(IntegrationTestWebAppFactory factory)
             ReferralCode = inviterReferralCode
         };
 
+        registerReferredRequest.EmailVerificationToken =
+            await VerifyContactAsync(userClient, OtpChannel.Email, registerReferredRequest.Email);
         var referredResponse = await userClient.RegisterUserAsync(registerReferredRequest);
         var referredUserId = Guid.Parse(referredResponse.UserId);
 
@@ -195,6 +199,7 @@ public sealed class UserRegistrationTests(IntegrationTestWebAppFactory factory)
         const int concurrentCount = 5;
         var registrationTasks = Enumerable.Range(1, concurrentCount).Select(async index =>
         {
+            var email = $"fan_{index}_{Guid.NewGuid():N}"[..25] + "@ekip.app";
             return await userClient.RegisterUserAsync(new RegisterUserGrpcRequest
             {
                 IdempotencyKey = Guid.CreateVersion7().ToString("D"),
@@ -204,7 +209,8 @@ public sealed class UserRegistrationTests(IntegrationTestWebAppFactory factory)
                 LastName = "Tester",
                 UserGender = (int)Gender.Female,
                 BirthDate = "1999-01-01",
-                Email = $"fan_{index}_{Guid.NewGuid():N}"[..25] + "@ekip.app",
+                Email = email,
+                EmailVerificationToken = await VerifyContactAsync(userClient, OtpChannel.Email, email),
                 ReferralCode = influencerReferralCode
             });
         });

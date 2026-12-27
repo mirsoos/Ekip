@@ -42,6 +42,9 @@ internal sealed class LoginWithOtpCommandHandler(
         if (account.AccountStatus == UserAccountStatus.Banned)
             return AuthErrors.AccountBanned;
 
+        if (account.TwoFactorEnabled)
+            return AuthErrors.PrimaryLoginRequired;
+
         var device = new DeviceLoginContext(
             request.DeviceId,
             request.DeviceType,

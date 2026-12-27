@@ -63,6 +63,13 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
             IsActive = true
         }, headers: AuthHeaders(commercialToken));
 
+        await client.UpdateProvinceAsync(new UpdateProvinceGrpcRequest
+        {
+            ProvinceId = antalyaProv.ProvinceId,
+            Patch = new ProvincePatch { DisplayOrder = 3 },
+            UpdateMask = new Google.Protobuf.WellKnownTypes.FieldMask { Paths = { "display_order" } }
+        }, AuthHeaders(commercialToken), cancellationToken: TestContext.Current.CancellationToken);
+
         var provinces = await client.GetProvincesByCountryAsync(new GetProvincesByCountryGrpcRequest
         {
             CountryId = countryId
@@ -110,13 +117,14 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
         await client.UpdateCityAsync(new UpdateCityGrpcRequest
         {
             CityId = besiktas.CityId,
-            NativeName = "Beşiktaş Merkez",
+            Patch = new CityPatch { NativeName = "Beşiktaş Merkez",
             EnglishName = "Besiktas Center",
             Latitude = 41.0430,
             Longitude = 29.0090,
             DefaultZoomLevel = 14.0,
             DisplayOrder = 0,
-            IsActive = true
+            IsActive = true },
+            UpdateMask = new Google.Protobuf.WellKnownTypes.FieldMask { Paths = { "native_name", "english_name", "latitude", "longitude", "default_zoom_level", "display_order", "is_active" } }
         }, headers: AuthHeaders(commercialToken));
 
         var citiesAfterUpdate = await client.GetCitiesByProvinceAsync(new GetCitiesByProvinceGrpcRequest
@@ -131,14 +139,15 @@ public sealed class LocationTests(IntegrationTestWebAppFactory factory)
         await client.UpdateCountryAsync(new UpdateCountryGrpcRequest
         {
             CountryId = countryId,
-            NativeName = "Türkiye",
+            Patch = new CountryPatch { NativeName = "Türkiye",
             EnglishName = "Turkey",
             IsoCode = "TR",
             PhonePrefix = "+90",
             CurrencyCode = "TRY",
             DefaultTimeZoneId = "Europe/Istanbul",
             DisplayOrder = 2,
-            IsActive = false
+            IsActive = false },
+            UpdateMask = new Google.Protobuf.WellKnownTypes.FieldMask { Paths = { "native_name", "english_name", "iso_code", "phone_prefix", "currency_code", "default_time_zone_id", "display_order", "is_active" } }
         }, headers: AuthHeaders(commercialToken));
 
         var activeAfterDeactivate = await client.GetActiveCountriesAsync(new GetActiveCountriesGrpcRequest());

@@ -13,4 +13,4 @@ public sealed record LoginWithPasswordCommand(
     string? DeviceName = null,
     string? AppVersion = null,
     string? FcmPushToken = null,
-    string? IpAddress = null) : ICommand<AuthTokensDto>;
+    string? IpAddress = null) : ICommand<LoginResultDto>;

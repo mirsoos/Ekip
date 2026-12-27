@@ -1,9 +1,12 @@
 ﻿using Ekip.Application.Caching;
+using Ekip.Application.Services.Auth;
+using Ekip.Domain.Enums.User;
 using Ekip.Application.Contracts;
 using Ekip.Application.Interfaces;
 using Ekip.Application.Interfaces.Repositories.Gamification;
 using Ekip.Application.Interfaces.Repositories.Subscription;
 using Ekip.Application.Interfaces.Repositories.User;
+using Ekip.Domain.Errors.Auth;
 using Ekip.Domain.Errors.User;
 using Ekip.Domain.Extensions;
 using Ekip.Domain.Factories;
@@ -13,6 +16,7 @@ using Ekip.Domain.ValueObjects.User;
 namespace Ekip.Application.Features.User.Commands.RegisterUser;
 
 internal sealed class RegisterUserCommandHandler(
+    RegistrationProofs proofs,
     IUserRepository userRepository,
     IGamificationRepository gamificationRepository,
     ISubscriptionRepository subscriptionRepository,
@@ -67,6 +71,14 @@ internal sealed class RegisterUserCommandHandler(
 
             if (email is null && phoneNumber is null)
                 return UserErrors.MissingContactMethod;
+
+            if (email is not null && !await proofs.MatchesAsync(
+                    OtpChannel.Email, email.Value, request.EmailVerificationToken, cancellationToken))
+                return AuthErrors.RegistrationProofInvalid;
+
+            if (phoneNumber is not null && !await proofs.MatchesAsync(
+                    OtpChannel.Sms, phoneNumber.Value, request.PhoneVerificationToken, cancellationToken))
+                return AuthErrors.RegistrationProofInvalid;
 
             var utcNow = timeProvider.GetUtcNow().UtcDateTime;
 
@@ -144,6 +156,9 @@ internal sealed class RegisterUserCommandHandler(
                 bundle.Account.Id.ToString("D"),
                 ResultCacheTtl,
                 cancellationToken);
+
+            if (email is not null) await proofs.RemoveAsync(request.EmailVerificationToken!);
+            if (phoneNumber is not null) await proofs.RemoveAsync(request.PhoneVerificationToken!);
 
             return bundle.Account.Id;
         }

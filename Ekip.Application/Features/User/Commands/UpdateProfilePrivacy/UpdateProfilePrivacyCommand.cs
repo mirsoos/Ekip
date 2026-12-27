@@ -4,6 +4,6 @@ namespace Ekip.Application.Features.User.Commands.UpdateProfilePrivacy;
 
 public sealed record UpdateProfilePrivacyCommand(
     Guid UserId,
-    bool IsSearchable,
-    bool ShowContacts,
-    bool ShowLastSeen) : ICommand;
+    PatchField<bool> IsSearchable,
+    PatchField<bool> ShowContacts,
+    PatchField<bool> ShowLastSeen) : ICommand;

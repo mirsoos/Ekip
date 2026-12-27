@@ -50,12 +50,14 @@ public sealed class BillingGrpcService(ISender sender) : BillingGrpc.BillingGrpc
         var userId = context.GetAuthenticatedUserId();
         var walletId = Guid.TryParse(request.WalletId, out var parsed) ? parsed : Guid.Empty;
 
+        var patch = request.Patch ?? throw PatchMask.Invalid("Missing patch.");
+        var mask = new PatchMask(request.UpdateMask,
+            "label", "is_default");
         var command = new UpdateWalletSettingsCommand(
-            UserId: userId,
+            UserId: context.GetAuthenticatedUserId(),
             WalletId: walletId,
-            Label: request.HasLabel ? request.Label : null,
-            IsDefault: request.IsDefault);
-
+            Label: mask.Read<string?>("label", patch.HasLabel, patch.Label, nullable: true),
+            IsDefault: mask.Read<bool>("is_default", patch.HasIsDefault, patch.IsDefault));
         var result = await sender.Send(command, context.CancellationToken);
         result.EnsureSuccess();
 

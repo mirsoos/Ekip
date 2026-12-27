@@ -4,11 +4,11 @@ namespace Ekip.Application.Features.Location.Commands.UpdateCountry;
 
 public sealed record UpdateCountryCommand(
     Guid CountryId,
-    string NativeName,
-    string EnglishName,
-    string IsoCode,
-    string PhonePrefix,
-    string CurrencyCode,
-    string DefaultTimeZoneId,
-    int DisplayOrder,
-    bool IsActive) : ICommand;
+    PatchField<string> NativeName,
+    PatchField<string> EnglishName,
+    PatchField<string> IsoCode,
+    PatchField<string> PhonePrefix,
+    PatchField<string> CurrencyCode,
+    PatchField<string> DefaultTimeZoneId,
+    PatchField<int> DisplayOrder,
+    PatchField<bool> IsActive) : ICommand;

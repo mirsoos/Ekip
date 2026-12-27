@@ -17,6 +17,44 @@ public sealed class OtpGrpcTests(IntegrationTestWebAppFactory factory)
     : IntegrationTestBase(factory)
 {
     [Fact]
+    public async Task RegistrationRequiresMatchingProofForEveryContact()
+    {
+        await EnsureFreeTierSubscriptionPlanExistsAsync();
+        using var channel = CreateGrpcChannel();
+        var client = new UserGrpc.UserGrpcClient(channel);
+        var name = $"proof_{Guid.NewGuid():N}";
+        var request = new RegisterUserGrpcRequest
+        {
+            IdempotencyKey = Guid.NewGuid().ToString("D"), Username = name,
+            FirstName = "Proof", LastName = "Test", BirthDate = "1995-08-03",
+            Password = "StrongPassword123!", Email = $"{name}@ekip.app",
+            PhoneNumber = $"+98913{Random.Shared.Next(1000000, 9999999)}"
+        };
+        async Task AssertRejected()
+        {
+            var ex = await Assert.ThrowsAsync<RpcException>(() => client.RegisterUserAsync(request).ResponseAsync);
+            AssertRpcError(ex, StatusCode.InvalidArgument, AuthErrors.RegistrationProofInvalid.Code);
+        }
+
+        await AssertRejected();
+        request.EmailVerificationToken = await VerifyContactAsync(client, OtpChannel.Email, request.Email);
+        await AssertRejected();
+        request.PhoneVerificationToken = request.EmailVerificationToken;
+        await AssertRejected();
+        request.PhoneVerificationToken = await VerifyContactAsync(client, OtpChannel.Sms, request.PhoneNumber);
+        request.Email = $"other_{name}@ekip.app";
+        await AssertRejected();
+        request.Email = $"{name}@ekip.app";
+        var check = new CheckUsernameAvailabilityGrpcRequest { Username = name.ToUpperInvariant() };
+        Assert.True((await client.CheckUsernameAvailabilityAsync(check)).Available);
+        var created = await client.RegisterUserAsync(request);
+        Assert.Equal(created.UserId, (await client.RegisterUserAsync(request)).UserId);
+        Assert.False((await client.CheckUsernameAvailabilityAsync(check)).Available);
+        request.IdempotencyKey = Guid.NewGuid().ToString("D");
+        await AssertRejected();
+    }
+
+    [Fact]
     public async Task RegisterVerificationOtp_Send_Cooldown_Verify_And_RejectReuse()
     {
         using var channel = CreateGrpcChannel();
@@ -315,6 +353,56 @@ public sealed class OtpGrpcTests(IntegrationTestWebAppFactory factory)
             var account = await db.UserAccounts.AsNoTracking().SingleAsync(u => u.Id == userId);
             Assert.True(account.TwoFactorEnabled);
         }
+
+        var settings = await userClient.GetSecuritySettingsAsync(
+            new GetSecuritySettingsGrpcRequest(), headers: AuthHeaders(accessToken));
+        Assert.True(settings.TwoFactorEnabled);
+        Assert.True(settings.HasEmail);
+        Assert.False(settings.HasPhone);
+
+        var login = await userClient.LoginAsync(new LoginGrpcRequest
+        {
+            IdentifierType = (int)LoginIdentifierType.Email, Identifier = email,
+            Password = "StrongPassword123!", DeviceId = "second-device", DeviceType = (int)DeviceType.Android
+        });
+        Assert.Empty(login.AccessToken);
+        Assert.Empty(login.RefreshToken);
+        Assert.Empty(login.SessionId);
+        Assert.NotNull(login.TwoFactorChallenge);
+        Assert.Equal((int)OtpChannel.Email, login.TwoFactorChallenge.Channel);
+        Assert.True(otpStore.TryGetLatest(OtpChannel.Email, OtpPurpose.TwoFactor, email, out var loginCode));
+        var completion = new CompleteTwoFactorLoginGrpcRequest
+        {
+            ChallengeToken = login.TwoFactorChallenge.ChallengeToken,
+            DeviceId = "other-device", Code = loginCode!
+        };
+        async Task AssertInvalidChallenge()
+        {
+            var ex = await Assert.ThrowsAsync<RpcException>(() =>
+                userClient.CompleteTwoFactorLoginAsync(completion).ResponseAsync);
+            AssertRpcError(ex, StatusCode.Unauthenticated, AuthErrors.OtpInvalidOrExpired.Code);
+        }
+        await AssertInvalidChallenge();
+        completion.DeviceId = "second-device";
+        completion.Code = loginCode == "000000" ? "111111" : "000000";
+        await AssertInvalidChallenge();
+        completion.Code = loginCode!;
+        var session = await userClient.CompleteTwoFactorLoginAsync(completion);
+        Assert.Equal(userId.ToString("D"), session.UserId);
+        Assert.NotEmpty(session.AccessToken);
+        await AssertInvalidChallenge();
+
+        await userClient.RequestOtpAsync(new RequestOtpGrpcRequest
+        {
+            Purpose = (int)OtpPurpose.Login, Channel = (int)OtpChannel.Email, Identifier = email
+        });
+        Assert.True(otpStore.TryGetLatest(OtpChannel.Email, OtpPurpose.Login, email, out var singleCode));
+        var denied = await Assert.ThrowsAsync<RpcException>(() => userClient.LoginWithOtpAsync(new LoginWithOtpGrpcRequest
+        {
+            Channel = (int)OtpChannel.Email, Identifier = email, Code = singleCode!,
+            DeviceId = "otp-device", DeviceType = (int)DeviceType.Android
+        }).ResponseAsync);
+        AssertRpcError(denied, StatusCode.PermissionDenied, AuthErrors.PrimaryLoginRequired.Code);
 
         // 3. Unauthenticated request rejected
         var unauthEx = await Assert.ThrowsAsync<RpcException>(() =>

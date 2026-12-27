@@ -26,7 +26,7 @@ internal sealed class UpdateWalletSettingsCommandHandler(
 
             var utcNow = timeProvider.GetUtcNow().UtcDateTime;
 
-            if (request.IsDefault && !wallet.IsDefault)
+            if (request.IsDefault.ValueOr(wallet.IsDefault) && !wallet.IsDefault)
             {
                 await billingRepository.ClearDefaultWalletForUserAsync(
                     request.UserId,
@@ -35,7 +35,7 @@ internal sealed class UpdateWalletSettingsCommandHandler(
                     ct);
             }
 
-            var updateResult = wallet.UpdateSettings(request.Label, request.IsDefault);
+            var updateResult = wallet.UpdateSettings(request.Label.ValueOr(wallet.Label), request.IsDefault.ValueOr(wallet.IsDefault));
             if (updateResult.IsFailure)
                 return updateResult;
 

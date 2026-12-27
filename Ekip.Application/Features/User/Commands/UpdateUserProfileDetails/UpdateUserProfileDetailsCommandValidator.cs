@@ -12,30 +12,33 @@ public sealed class UpdateUserProfileDetailsCommandValidator : AbstractValidator
             .NotEmpty()
             .WithError(UserErrors.InvalidUserId);
 
-        RuleFor(x => x.FirstName)
+        RuleFor(x => x.FirstName.Value)
             .NotEmpty()
             .WithError(UserErrors.InvalidFirstName)
             .MaximumLength(100)
-            .WithError(UserErrors.InvalidFirstName);
+            .WithError(UserErrors.InvalidFirstName)
+            .When(x => x.FirstName.IsSpecified);
 
-        RuleFor(x => x.LastName)
+        RuleFor(x => x.LastName.Value)
             .NotEmpty()
             .WithError(UserErrors.InvalidLastName)
             .MaximumLength(100)
-            .WithError(UserErrors.InvalidLastName);
+            .WithError(UserErrors.InvalidLastName)
+            .When(x => x.LastName.IsSpecified);
 
-        RuleFor(x => x.Bio)
+        RuleFor(x => x.Bio.Value)
             .MaximumLength(1000)
-            .When(x => !string.IsNullOrWhiteSpace(x.Bio))
-            .WithError(UserErrors.InvalidBio);
+            .WithError(UserErrors.InvalidBio)
+            .When(x => x.Bio.IsSpecified);
 
-        RuleFor(x => x.JobTitle)
+        RuleFor(x => x.JobTitle.Value)
             .MaximumLength(150)
-            .When(x => !string.IsNullOrWhiteSpace(x.JobTitle))
-            .WithError(UserErrors.InvalidJobTitle);
+            .WithError(UserErrors.InvalidJobTitle)
+            .When(x => x.JobTitle.IsSpecified);
 
-        RuleFor(x => x.CityId)
+        RuleFor(x => x.CityId.Value)
             .Must(id => id is null || id != Guid.Empty)
-            .WithError(UserErrors.InvalidCityId);
+            .WithError(UserErrors.InvalidCityId)
+            .When(x => x.CityId.IsSpecified);
     }
 }

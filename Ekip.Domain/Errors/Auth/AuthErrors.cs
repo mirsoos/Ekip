@@ -4,6 +4,18 @@ namespace Ekip.Domain.Errors.Auth;
 
 public static class AuthErrors
 {
+    public static readonly Error OAuthEmailUnverified = Error.Validation(
+        "AUTH.OAUTH_EMAIL_UNVERIFIED",
+        "Verify your email address with the identity provider before registering.");
+
+    public static readonly Error RegistrationProofInvalid = Error.Validation(
+        "AUTH.REGISTRATION_PROOF_INVALID",
+        "Verify each supplied contact before registration.");
+
+    public static readonly Error PrimaryLoginRequired = Error.Forbidden(
+        "AUTH.PRIMARY_LOGIN_REQUIRED",
+        "Sign in with a password or a linked provider before two-factor verification.");
+
     public static readonly Error InvalidCredentials = Error.Unauthorized(
         "AUTH.INVALID_CREDENTIALS",
         "Invalid login credentials.");

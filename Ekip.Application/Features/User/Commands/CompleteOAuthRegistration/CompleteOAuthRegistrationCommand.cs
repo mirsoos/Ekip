@@ -19,4 +19,5 @@ public sealed record CompleteOAuthRegistrationCommand(
     string? DeviceName = null,
     string? AppVersion = null,
     string? FcmPushToken = null,
-    string? IpAddress = null) : ICommand<AuthTokensDto>;
+    string? IpAddress = null,
+    string? PhoneVerificationToken = null) : ICommand<AuthTokensDto>;

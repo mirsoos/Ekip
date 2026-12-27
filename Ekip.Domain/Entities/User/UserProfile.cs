@@ -116,7 +116,9 @@ public class UserProfile : Entity, IAggregateRoot, IAuditableEntity
         string? jobTitle,
         Guid? cityId,
         PersonalMbtiTypes? mbtiTypes,
-        DateTime utcNow)
+        DateTime utcNow,
+        DateOnly? birthDate = null,
+        Gender? gender = null)
     {
         if (string.IsNullOrWhiteSpace(firstName) || firstName.Trim().Length > 100)
             return UserErrors.InvalidFirstName;
@@ -135,7 +137,17 @@ public class UserProfile : Entity, IAggregateRoot, IAuditableEntity
         if (normalizedJob?.Length > 150)
             return UserErrors.InvalidJobTitle;
 
+        if (gender.HasValue && !Enum.IsDefined(gender.Value)) return UserErrors.InvalidGender;
+        if (birthDate is { } date)
+        {
+            var today = DateOnly.FromDateTime(utcNow);
+            if (date > today || date <= today.AddYears(-MaxAge - 1)) return UserErrors.InvalidBirthDate;
+            if (date > today.AddYears(-MinAge)) return UserErrors.UnderageUser;
+        }
+
         var vectorFieldsChanged =
+            (birthDate.HasValue && BirthDate != birthDate) ||
+            (gender.HasValue && UserGender != gender) ||
             Bio != normalizedBio
             || JobTitle != normalizedJob
             || CityId != cityId
@@ -143,6 +155,8 @@ public class UserProfile : Entity, IAggregateRoot, IAuditableEntity
 
         FirstName = firstName.Trim();
         LastName = lastName.Trim();
+        BirthDate = birthDate ?? BirthDate;
+        UserGender = gender ?? UserGender;
         Bio = normalizedBio;
         JobTitle = normalizedJob;
         CityId = cityId;

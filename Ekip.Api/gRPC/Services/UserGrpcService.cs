@@ -1,7 +1,12 @@
 ﻿using Ekip.Api.Grpc.User;
+using Ekip.Application.Features.User.Commands.CompleteOnboarding;
+using Ekip.Application.Features.User.Queries.GetMyProfile;
 using Ekip.Application.DTOs.User;
 using Ekip.Application.Features.User.Commands.ChangePassword;
 using Ekip.Application.Features.User.Commands.ChangeUsername;
+using Ekip.Application.Features.User.Commands.CompleteTwoFactorLogin;
+using Ekip.Application.Features.User.Queries.CheckUsernameAvailability;
+using Ekip.Application.Features.User.Queries.GetSecuritySettings;
 using Ekip.Application.Features.User.Commands.CompleteOAuthRegistration;
 using Ekip.Application.Features.User.Commands.LinkOAuthProvider;
 using Ekip.Application.Features.User.Commands.LoginWithOAuth;
@@ -76,7 +81,9 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
             Email: request.HasEmail ? request.Email : null,
             PhoneNumber: request.HasPhoneNumber ? request.PhoneNumber : null,
             CityId: cityId,
-            ReferralCode: request.HasReferralCode ? request.ReferralCode : null);
+            ReferralCode: request.HasReferralCode ? request.ReferralCode : null,
+            EmailVerificationToken: request.HasEmailVerificationToken ? request.EmailVerificationToken : null,
+            PhoneVerificationToken: request.HasPhoneVerificationToken ? request.PhoneVerificationToken : null);
 
         var result = await sender.Send(command, context.CancellationToken);
         var userId = result.GetValueOrThrowRpc();
@@ -85,6 +92,31 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
         {
             UserId = userId.ToString("D")
         };
+    }
+
+    [Authorize]
+    public override async Task<MyProfileGrpcResponse> GetMyProfile(GetMyProfileGrpcRequest request, ServerCallContext context)
+    {
+        var id = context.GetAuthenticatedUserId();
+        var details = (await sender.Send(new GetMyProfileQuery(id), context.CancellationToken)).GetValueOrThrowRpc();
+        var result = new MyProfileGrpcResponse
+        {
+            Profile = await GetUserProfile(new GetUserProfileGrpcRequest { UserId = id.ToString("D") }, context),
+            HasCompletedTour = details.Completed
+        };
+        if (details.Email is not null) result.Email = details.Email;
+        if (details.Phone is not null) result.PhoneNumber = details.Phone;
+        if (details.ActivePlan is not null) result.ActivePlanCode = details.ActivePlan;
+        return result;
+    }
+
+    [Authorize]
+    public override async Task<CompleteOnboardingGrpcResponse> CompleteOnboarding(
+        CompleteOnboardingGrpcRequest request, ServerCallContext context)
+    {
+        var result = await sender.Send(new CompleteOnboardingCommand(context.GetAuthenticatedUserId()), context.CancellationToken);
+        result.EnsureSuccess();
+        return new CompleteOnboardingGrpcResponse { Success = true };
     }
 
     [Authorize]
@@ -125,6 +157,7 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
             ViewerRelationStatus = (ViewerRelationStatusGrpc)(int)profileWithRelation.RelationStatus
         };
 
+        if (dto.CityName is not null) response.CityName = dto.CityName;
         if (dto.CityId.HasValue)
             response.CityId = dto.CityId.Value.ToString("D");
 
@@ -246,25 +279,22 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
         UpdateProfileDetailsGrpcRequest request,
         ServerCallContext context)
     {
-        var userId = context.GetAuthenticatedUserId();
-
-        Guid? cityId = null;
-        if (request.HasCityId && !string.IsNullOrWhiteSpace(request.CityId))
-        {
-            cityId = Guid.TryParse(request.CityId, out var parsedCityId)
-                ? parsedCityId
-                : Guid.Empty;
-        }
-
+        var patch = request.Patch ?? throw PatchMask.Invalid("Missing patch.");
+        var mask = new PatchMask(request.UpdateMask,
+            "first_name", "last_name", "bio", "job_title", "city_id", "mbti_types", "user_gender", "birth_date");
+        DateOnly.TryParseExact(patch.BirthDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var birth);
+        if (request.UpdateMask.Paths.Contains("mbti_types") && patch.HasMbtiTypes &&
+            !System.Enum.IsDefined((PersonalMbtiTypes)patch.MbtiTypes)) throw PatchMask.Invalid("Invalid MBTI.");
         var command = new UpdateProfileDetailsCommand(
-            UserId: userId,
-            FirstName: request.FirstName,
-            LastName: request.LastName,
-            Bio: request.HasBio ? request.Bio : null,
-            JobTitle: request.HasJobTitle ? request.JobTitle : null,
-            CityId: cityId,
-            MbtiTypes: request.HasMbtiTypes ? (PersonalMbtiTypes)request.MbtiTypes : null);
-
+            UserId: context.GetAuthenticatedUserId(),
+            BirthDate: mask.Read("birth_date", patch.HasBirthDate, birth),
+            UserGender: mask.Read("user_gender", patch.HasUserGender, (Gender)patch.UserGender),
+            FirstName: mask.Read<string>("first_name", patch.HasFirstName, patch.FirstName),
+            LastName: mask.Read<string>("last_name", patch.HasLastName, patch.LastName),
+            Bio: mask.Read<string?>("bio", patch.HasBio, patch.Bio, nullable: true),
+            JobTitle: mask.Read<string?>("job_title", patch.HasJobTitle, patch.JobTitle, nullable: true),
+            CityId: mask.Read<Guid?>("city_id", patch.HasCityId, Guid.TryParse(patch.CityId, out var city) ? city : Guid.Empty, nullable: true),
+            MbtiTypes: mask.Read<PersonalMbtiTypes?>("mbti_types", patch.HasMbtiTypes, (PersonalMbtiTypes)patch.MbtiTypes, nullable: true));
         var result = await sender.Send(command, context.CancellationToken);
         result.EnsureSuccess();
 
@@ -289,9 +319,47 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
             IpAddress: ipAddress);
 
         var result = await sender.Send(command, context.CancellationToken);
-        var tokens = result.GetValueOrThrowRpc();
+        var login = result.GetValueOrThrowRpc();
+        return login.Challenge is { } challenge
+            ? new AuthTokensGrpcResponse { TwoFactorChallenge = MapChallenge(challenge) }
+            : MapAuthTokens(login.Tokens!);
+    }
 
-        return MapAuthTokens(tokens);
+    private static TwoFactorChallengeGrpc MapChallenge(TwoFactorChallengeDto challenge) => new()
+    {
+        ChallengeToken = challenge.Token,
+        Channel = (int)challenge.Channel,
+        ExpiresAtUtc = Timestamp.FromDateTime(challenge.Dispatch.ExpiresAtUtc),
+        ResendAvailableAtUtc = Timestamp.FromDateTime(challenge.Dispatch.ResendAvailableAtUtc)
+    };
+
+    public override async Task<AuthTokensGrpcResponse> CompleteTwoFactorLogin(
+        CompleteTwoFactorLoginGrpcRequest request, ServerCallContext context)
+    {
+        var result = await sender.Send(new CompleteTwoFactorLoginCommand(
+            request.ChallengeToken, request.Code, request.DeviceId), context.CancellationToken);
+        return MapAuthTokens(result.GetValueOrThrowRpc());
+    }
+
+    public override async Task<CheckUsernameAvailabilityGrpcResponse> CheckUsernameAvailability(
+        CheckUsernameAvailabilityGrpcRequest request, ServerCallContext context)
+    {
+        var result = await sender.Send(new CheckUsernameAvailabilityQuery(request.Username), context.CancellationToken);
+        return new CheckUsernameAvailabilityGrpcResponse { Available = result.GetValueOrThrowRpc() };
+    }
+
+    [Authorize]
+    public override async Task<SecuritySettingsGrpcResponse> GetSecuritySettings(
+        GetSecuritySettingsGrpcRequest request, ServerCallContext context)
+    {
+        var result = await sender.Send(new GetSecuritySettingsQuery(context.GetAuthenticatedUserId()), context.CancellationToken);
+        var settings = result.GetValueOrThrowRpc();
+        return new SecuritySettingsGrpcResponse
+        {
+            TwoFactorEnabled = settings.TwoFactorEnabled,
+            HasPhone = settings.HasPhone,
+            HasEmail = settings.HasEmail
+        };
     }
 
     public override async Task<AuthTokensGrpcResponse> RefreshToken(
@@ -427,6 +495,9 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
             RequiresRegistration = dto.RequiresRegistration
         };
 
+        if (dto.Challenge is not null)
+            response.TwoFactorChallenge = MapChallenge(dto.Challenge);
+
         if (dto.Tokens is not null)
             response.Tokens = MapAuthTokens(dto.Tokens);
 
@@ -483,6 +554,7 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
             BirthDate: birthDate,
             DeviceId: request.DeviceId,
             DeviceType: (DeviceType)request.DeviceType,
+            PhoneVerificationToken: request.HasPhoneVerificationToken ? request.PhoneVerificationToken : null,
             PhoneNumber: request.HasPhoneNumber ? request.PhoneNumber : null,
             CityId: cityId,
             ReferralCode: request.HasReferralCode ? request.ReferralCode : null,
@@ -695,14 +767,15 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
         UpdateProfilePrivacyGrpcRequest request,
         ServerCallContext context)
     {
-        var result = await sender.Send(
-            new UpdateProfilePrivacyCommand(
-                UserId: context.GetAuthenticatedUserId(),
-                IsSearchable: request.IsSearchable,
-                ShowContacts: request.ShowContacts,
-                ShowLastSeen: request.ShowLastSeen),
-            context.CancellationToken);
-
+        var patch = request.Patch ?? throw PatchMask.Invalid("Missing patch.");
+        var mask = new PatchMask(request.UpdateMask,
+            "is_searchable", "show_contacts", "show_last_seen");
+        var command = new UpdateProfilePrivacyCommand(
+            UserId: context.GetAuthenticatedUserId(),
+            IsSearchable: mask.Read<bool>("is_searchable", patch.HasIsSearchable, patch.IsSearchable),
+            ShowContacts: mask.Read<bool>("show_contacts", patch.HasShowContacts, patch.ShowContacts),
+            ShowLastSeen: mask.Read<bool>("show_last_seen", patch.HasShowLastSeen, patch.ShowLastSeen));
+        var result = await sender.Send(command, context.CancellationToken);
         result.EnsureSuccess();
         return new UpdateProfilePrivacyGrpcResponse { Success = true };
     }

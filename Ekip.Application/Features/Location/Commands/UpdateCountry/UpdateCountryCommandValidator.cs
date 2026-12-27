@@ -13,35 +13,42 @@ public sealed class UpdateCountryCommandValidator : AbstractValidator<UpdateCoun
             .NotEmpty()
             .WithError(LocationErrors.InvalidCountryId);
 
-        RuleFor(x => x.NativeName)
+        RuleFor(x => x.NativeName.Value)
             .NotEmpty()
             .MaximumLength(100)
-            .WithError(LocationErrors.InvalidNativeName);
+            .WithError(LocationErrors.InvalidNativeName)
+            .When(x => x.NativeName.IsSpecified);
 
-        RuleFor(x => x.EnglishName)
+        RuleFor(x => x.EnglishName.Value)
             .NotEmpty()
             .MaximumLength(100)
-            .WithError(LocationErrors.InvalidEnglishName);
+            .WithError(LocationErrors.InvalidEnglishName)
+            .When(x => x.EnglishName.IsSpecified);
 
-        RuleFor(x => x.IsoCode)
+        RuleFor(x => x.IsoCode.Value)
             .Must(v => v.TryNormalizeIsoCountryCode(out _))
-            .WithError(LocationErrors.InvalidIsoCode);
+            .WithError(LocationErrors.InvalidIsoCode)
+            .When(x => x.IsoCode.IsSpecified);
 
-        RuleFor(x => x.PhonePrefix)
+        RuleFor(x => x.PhonePrefix.Value)
             .Must(v => v.TryNormalizePhonePrefix(out _))
-            .WithError(LocationErrors.InvalidPhonePrefix);
+            .WithError(LocationErrors.InvalidPhonePrefix)
+            .When(x => x.PhonePrefix.IsSpecified);
 
-        RuleFor(x => x.CurrencyCode)
+        RuleFor(x => x.CurrencyCode.Value)
             .Must(v => v.TryNormalizeCurrencyCode(out _))
-            .WithError(LocationErrors.InvalidCurrencyCode);
+            .WithError(LocationErrors.InvalidCurrencyCode)
+            .When(x => x.CurrencyCode.IsSpecified);
 
-        RuleFor(x => x.DefaultTimeZoneId)
+        RuleFor(x => x.DefaultTimeZoneId.Value)
             .NotEmpty()
             .MaximumLength(100)
-            .WithError(LocationErrors.InvalidTimeZoneId);
+            .WithError(LocationErrors.InvalidTimeZoneId)
+            .When(x => x.DefaultTimeZoneId.IsSpecified);
 
-        RuleFor(x => x.DisplayOrder)
+        RuleFor(x => x.DisplayOrder.Value)
             .GreaterThanOrEqualTo(0)
-            .WithError(LocationErrors.InvalidDisplayOrder);
+            .WithError(LocationErrors.InvalidDisplayOrder)
+            .When(x => x.DisplayOrder.IsSpecified);
     }
 }

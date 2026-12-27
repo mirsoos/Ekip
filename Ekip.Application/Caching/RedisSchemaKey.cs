@@ -225,6 +225,9 @@ public static class RedisSchemaKey
     public static string OtpRegister(string phoneNumber)
         => $"{OtpRegisterPrefix}{phoneNumber.Trim()}";
 
+    public static string LoginChallenge(string hash) => $"ekip:login_challenge:{hash}";
+    public static string OtpLoginSecondFactor(Guid userId) => $"ekip:otp:login_2fa:{userId:N}";
+
     public static string OtpTwoFactor(Guid userId)
         => $"{OtpTwoFactorPrefix}{userId:N}";
 

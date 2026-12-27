@@ -1,5 +1,7 @@
 syntax = "proto3";
 
+import "google/protobuf/field_mask.proto";
+
 option csharp_namespace = "Ekip.Api.Grpc.User";
 
 package ekip.user.v1;
@@ -8,11 +10,16 @@ import "google/protobuf/timestamp.proto";
 
 service UserGrpc {
   rpc RegisterUser (RegisterUserGrpcRequest) returns (RegisterUserGrpcResponse);
+  rpc GetMyProfile (GetMyProfileGrpcRequest) returns (MyProfileGrpcResponse);
+  rpc CompleteOnboarding (CompleteOnboardingGrpcRequest) returns (CompleteOnboardingGrpcResponse);
   rpc GetUserProfile (GetUserProfileGrpcRequest) returns (UserProfileGrpcResponse);
   rpc SetMoodWidget (SetMoodWidgetGrpcRequest) returns (SetMoodWidgetGrpcResponse);
   rpc UpdateUserSocialLinks (UpdateUserSocialLinksGrpcRequest) returns (UpdateUserSocialLinksGrpcResponse);
   rpc UpdateUserInterests (UpdateUserInterestsGrpcRequest) returns (UpdateUserInterestsGrpcResponse);
   rpc UpdateProfileDetails (UpdateProfileDetailsGrpcRequest) returns (UpdateProfileDetailsGrpcResponse);
+  rpc CheckUsernameAvailability (CheckUsernameAvailabilityGrpcRequest) returns (CheckUsernameAvailabilityGrpcResponse);
+  rpc GetSecuritySettings (GetSecuritySettingsGrpcRequest) returns (SecuritySettingsGrpcResponse);
+  rpc CompleteTwoFactorLogin (CompleteTwoFactorLoginGrpcRequest) returns (AuthTokensGrpcResponse);
   rpc Login (LoginGrpcRequest) returns (AuthTokensGrpcResponse);
   rpc RefreshToken (RefreshTokenGrpcRequest) returns (AuthTokensGrpcResponse);
   rpc Logout (LogoutGrpcRequest) returns (LogoutGrpcResponse);
@@ -36,6 +43,29 @@ service UserGrpc {
   rpc SearchUsers (SearchUsersGrpcRequest) returns (SearchUsersGrpcResponse);
   rpc SubmitFaceVerification (SubmitFaceVerificationGrpcRequest) returns (SubmitFaceVerificationGrpcResponse);
   rpc GetMyFaceVerificationStatus (GetMyFaceVerificationStatusGrpcRequest) returns (GetMyFaceVerificationStatusGrpcResponse);
+}
+
+message CheckUsernameAvailabilityGrpcRequest { string username = 1; }
+message CheckUsernameAvailabilityGrpcResponse { bool available = 1; }
+
+message GetSecuritySettingsGrpcRequest {}
+message SecuritySettingsGrpcResponse {
+  bool two_factor_enabled = 1;
+  bool has_email = 2;
+  bool has_phone = 3;
+}
+
+message TwoFactorChallengeGrpc {
+  string challenge_token = 1;
+  int32 channel = 2;
+  google.protobuf.Timestamp expires_at_utc = 3;
+  google.protobuf.Timestamp resend_available_at_utc = 4;
+}
+
+message CompleteTwoFactorLoginGrpcRequest {
+  string challenge_token = 1;
+  string code = 2;
+  string device_id = 3;
 }
 
 message LoginGrpcRequest {
@@ -63,6 +93,8 @@ message AuthTokensGrpcResponse {
   string refresh_token = 5;
   google.protobuf.Timestamp refresh_token_expires_at_utc = 6;
   int32 token_version = 7;
+  // Login only: if present, no session or credentials have been issued.
+  TwoFactorChallengeGrpc two_factor_challenge = 8;
 }
 
 message LogoutGrpcRequest {
@@ -115,11 +147,25 @@ message RegisterUserGrpcRequest {
   optional string phone_number = 9;
   optional string city_id = 10;
   optional string referral_code = 11;
+  // Each supplied contact requires its own VerifyRegisterOtp proof.
+  optional string email_verification_token = 12;
+  optional string phone_verification_token = 13;
 }
 
 message RegisterUserGrpcResponse {
   string user_id = 1;
 }
+
+message GetMyProfileGrpcRequest {}
+message MyProfileGrpcResponse {
+  UserProfileGrpcResponse profile = 1;
+  optional string email = 2;
+  optional string phone_number = 3;
+  bool has_completed_tour = 4;
+  optional string active_plan_code = 5;
+}
+message CompleteOnboardingGrpcRequest {}
+message CompleteOnboardingGrpcResponse { bool success = 1; }
 
 message GetUserProfileGrpcRequest {
   string user_id = 1;
@@ -177,6 +223,7 @@ message UserProfileGrpcResponse {
   int32 ratings_count = 26;
   google.protobuf.Timestamp created_at_utc = 27;
   ViewerRelationStatusGrpc viewer_relation_status = 28;
+  optional string city_name = 29;
 }
 
 message SetMoodWidgetGrpcResponse {
@@ -210,13 +257,20 @@ message UpdateUserInterestsGrpcRequest {
   repeated string interests = 1;
 }
 
-message UpdateProfileDetailsGrpcRequest {
-  string first_name = 1;
-  string last_name = 2;
+message ProfileDetailsPatch {
+  optional string first_name = 1;
+  optional string last_name = 2;
   optional string bio = 3;
   optional string job_title = 4;
   optional string city_id = 5;
   optional int32 mbti_types = 6;
+  optional string birth_date = 7;
+  optional int32 user_gender = 8;
+}
+
+message UpdateProfileDetailsGrpcRequest {
+  ProfileDetailsPatch patch = 1;
+  google.protobuf.FieldMask update_mask = 2;
 }
 
 message LoginWithOAuthGrpcRequest {
@@ -238,6 +292,7 @@ message LoginWithOAuthGrpcResponse {
   optional string prefill_email = 5;
   optional string prefill_first_name = 6;
   optional string prefill_last_name = 7;
+  TwoFactorChallengeGrpc two_factor_challenge = 8;
 }
 
 message CompleteOAuthRegistrationGrpcRequest {
@@ -256,6 +311,7 @@ message CompleteOAuthRegistrationGrpcRequest {
   optional string app_version = 13;
   optional string fcm_push_token = 14;
   optional string ip_address = 15;
+  optional string phone_verification_token = 16;
 }
 
 message LinkOAuthProviderGrpcRequest {
@@ -351,10 +407,15 @@ message UpdateProfileMediaGrpcResponse {
   bool success = 1;
 }
 
+message ProfilePrivacyPatch {
+  optional bool is_searchable = 1;
+  optional bool show_contacts = 2;
+  optional bool show_last_seen = 3;
+}
+
 message UpdateProfilePrivacyGrpcRequest {
-  bool is_searchable = 1;
-  bool show_contacts = 2;
-  bool show_last_seen = 3;
+  ProfilePrivacyPatch patch = 1;
+  google.protobuf.FieldMask update_mask = 2;
 }
 
 message UpdateProfilePrivacyGrpcResponse {

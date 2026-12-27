@@ -45,6 +45,8 @@ public sealed class UserSessionTests(IntegrationTestWebAppFactory factory)
             UserGender = (int)Gender.Male,
             BirthDate = "1996-03-10",
             Email = email,
+            EmailVerificationToken = await VerifyContactAsync(userClient, OtpChannel.Email, email),
+            PhoneVerificationToken = await VerifyContactAsync(userClient, OtpChannel.Sms, phoneNumber),
             PhoneNumber = phoneNumber
         });
         var userId = Guid.Parse(registerResponse.UserId);
