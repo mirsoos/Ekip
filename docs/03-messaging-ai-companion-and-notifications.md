@@ -121,7 +121,7 @@
 | `Id` | `Guid` (PK) | شناسه نوتیفیکیشن (UUIDv7). |
 | `RecipientId` | `Guid` (FK) | کاربر دریافت‌کننده اعلان. |
 | `ActorId` | `Guid?` (FK) | کاربر عامل رخداد (اختیاری). |
-| `Type` | `NotificationType` | نوع رویداد نوتیفیکیشن (۲۴ رویداد استاندارد چرخه حیات سیستم؛ مقادیر ۱ تا ۲۰ چرخه اکیپ/اجتماعی/AI/پشتیبانی و مقادیر جدید `NewDeviceLogin = 21`، `SecurityAlert = 22`، `PaymentSucceeded = 23`، `PaymentRefunded = 24`). |
+| `Type` | `NotificationType` | نوع رویداد نوتیفیکیشن (**۲۹ رویداد**؛ مقادیر ۱ تا ۲۹، شامل ۲۵=`MediaModerationApproved`، ۲۶=`MediaModerationRejected`، ۲۷=`FaceVerificationApproved`، ۲۸=`FaceVerificationRejected`، ۲۹=`FaceVerificationRevoked`). |
 | `Title` | `string` | عنوان اعلان. |
 | `Body` | `string` | متن اعلان. |
 | `ReferenceEntityId` | `Guid?` | شناسه موجودیت هدف (اکیپ، درخواست، تیکت و...). |
@@ -205,3 +205,25 @@
 | :--- | :--- |
 | **`ChatTheme`** | `Guid BackgroundAssetId`, `DateTime SetAtUtc` |
 | **`ChatAttachment`** | `Guid AssetId`, `string FileName`, `string MimeType`, `long FileSizeBytes`, `int? DurationSeconds = null`, `int? Width = null`, `int? Height = null` |
+
+---
+
+### بخش ششم: جدول کامل `NotificationType` (۲۹ رویداد)
+
+| عدد | نام عضو | عدد | نام عضو |
+| :---: | :--- | :---: | :--- |
+| 1 | `CompanionInviteReceived` | 16 | `SubscriptionExpiringSoon` |
+| 2 | `CompanionInviteResponded` | 17 | `PromoCodeGiftReceived` |
+| 3 | `NewEkipApplicationReceived` | 18 | `SupportTicketReplied` |
+| 4 | `EkipApplicationApproved` | 19 | `AbuseReportStatusUpdated` |
+| 5 | `EkipApplicationRejected` | 20 | `SystemBroadcast` |
+| 6 | `WaitlistPromoted` | 21 | `NewDeviceLogin` |
+| 7 | `QuorumPollStarted` | 22 | `SecurityAlert` |
+| 8 | `EkipCanceled` | 23 | `PaymentSucceeded` |
+| 9 | `EkipUpcomingReminder` | 24 | `PaymentRefunded` |
+| 10 | `PostEkipReviewReminder` | 25 | `MediaModerationApproved` |
+| 11 | `FollowRequestReceived` | 26 | `MediaModerationRejected` |
+| 12 | `FollowRequestAccepted` | 27 | `FaceVerificationApproved` |
+| 13 | `NewProfileReviewReceived` | 28 | `FaceVerificationRejected` |
+| 14 | `AiEkipRecommendation` | 29 | `FaceVerificationRevoked` |
+| 15 | `CityTrendingAlert` | | |

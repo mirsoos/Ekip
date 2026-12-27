@@ -13,6 +13,7 @@
 > * **الگوی `Result` خالص (`readonly struct`):** برای تمامی خطاهای قابل انتظار بیزینس و اعتبارسنجی ورودی کاربر از `Result` و `Result<TValue>` (پیاده‌سازی‌شده با `IResult` و `IResult<TSelf>` بدون Heap Allocation در مسیر موفقیت) استفاده می‌شود.
 > * **مرز `Result` در برابر Exception:** خطاهای ورودی کاربر و قوانین دامنه از طریق `Result` برمی‌گردند؛ متدهای داخلی سرور هنگام نقض قرارداد برنامه‌نویس از Guard Clause (`ArgumentException` / `ArgumentOutOfRangeException`) استفاده می‌کنند. برای بازسازی سریع ValueObjectها هنگام خواندن از دیتابیس بدون سربار اعتبارسنجی، از متد `internal Rehydrate(...)` به همراه `InternalsVisibleTo("Ekip.Persistence")` استفاده می‌شود.
 > * **ساختار `Error` و کد خطا:** هر خطا دارای `Code` ماشینی با فرمت **`MODULE.ERROR_CODE`** (`UPPER_SNAKE`)، `Message` انگلیسی مختصر (فقط جهت لاگ/Fallback و نه متن UI)، `ErrorType`، و `Metadata` اختیاری برای پارامترهای چندزبانه‌سازی (`i18n`) است. خطاهای چندتایی در `ValidationError` (دارای `ImmutableArray<Error>`) تجمیع و Flatten می‌شوند.
+> * **`ErrorType`:** شامل `Validation = 1`, `NotFound = 2`, `Conflict = 3`, `Unauthorized = 4`, `Forbidden = 5`, **`TooManyRequests = 6`** (متد `Error.TooManyRequests` برای محدودیت نرخ درگاهی و Rate Limiting توزیع‌شده).
 > * **سازمان‌دهی کاتالوگ خطاها:** خطاها به تفکیک ماژول بیزینسی در `Ekip.Domain/Errors/` نگهداری می‌شوند (مانند `LocationErrors` با پیشوند `LOCATION.*`).
 
 ---
@@ -33,13 +34,14 @@
 | `AccountStatus` | `UserAccountStatus` | وضعیت حساب کاربری (پیش‌فرض: `Active`). |
 | `TwoFactorEnabled` | `bool` | وضعیت فعال بودن تایید دو مرحله‌ای (پیش‌فرض: `false`). |
 | `IsFaceVerified` | `bool` | تیک تایید چهره توسط هوش مصنوعی (پیش‌فرض: `false`). |
+| `VerifiedFaceAssetId` | `Guid?` | شناسه asset سلفی احراز چهره مورد تایید؛ با تایید تلاش احراز چهره تنظیم و در صورت تغییر/پاک‌شدن آواتار و عدم تطابق، اعتبار چهره برداشته می‌شود. |
 | `IsNationalIdVerified` | `bool` | تیک تایید هویت رسمی / کد ملی (پیش‌فرض: `false`). |
 | `NationalIdHash` | `string?` | هش کد ملی (HMAC-SHA256) جهت جلوگیری از ساخت اکانت‌های متعدد. |
 | `ReferralCode` | `string` | کد دعوت اختصاصی و یکتای کاربر. |
 | `ReferredById` | `Guid?` (FK) | شناسه کاربر معرف (نال‌پذیر). |
 | `HasCompletedTour` | `bool` | وضعیت مشاهده تور اولیه اپلیکیشن (پیش‌فرض: `false`). |
 | `TermsAcceptedAt` | `DateTime` | زمان دقیق پذیرش قوانین و مقررات (UTC). |
-| `OAuthProviders` | `IReadOnlyCollection<OAuthProviderLogin>` | لیست سرویس‌های OAuth متصل‌شده (ذخیره به صورت `JSONB`). |
+| `OAuthProviders` | `IReadOnlyCollection<OAuthProviderLogin>` | لیست سرویس‌های OAuth متصل‌شده (ذخیره به صورت `JSONB` با ایندکس `GIN jsonb_path_ops` فیلترشده روی `is_deleted = false`). |
 | `CreatedAtUtc` | `DateTime` | زمان ایجاد حساب (UTC). |
 | `UpdatedAtUtc` | `DateTime?` | زمان آخرین ویرایش حساب (UTC). |
 | `IsDeleted` | `bool` | فلگ حذف نرم حساب کاربری. |
@@ -115,6 +117,27 @@
 
 ### بخش سوم: موتور گیمیفیکیشن، اعتماد سیستم (Honor) و دفتر کل (Reputation Engine)
 
+#### ۴.۱ مدل تلاش‌های احراز چهره (`FaceVerificationAttempt`)
+* **وراثت:** `BaseEntity`, `IAggregateRoot`, `ICreatedAuditable`
+* **مسیر:** `Ekip.Domain.Entities.User`
+* **ایندکس‌ها (`FaceVerificationAttemptConfiguration`):** ایندکس `(UserId, Id DESC)` برای واکشی آخرین تلاش هر کاربر، و ایندکس یکتای جزئی `status = 1` روی `user_id` (حداکثر یک تلاش Pending برای هر کاربر).
+
+| نام پراپرتی (Property) | نوع داده در C# (Type) | توضیحات |
+| :--- | :--- | :--- |
+| `Id` | `Guid` (PK) | شناسه تلاش (UUIDv7). |
+| `UserId` | `Guid` (FK) | کاربر صاحب تلاش. |
+| `AvatarAssetId` | `Guid` | شناسه آواتار پروفایل در زمان ثبت تلاش. |
+| `SelfieAssetId` | `Guid` | شناسه asset سلفی آپلودشده با `MediaUsageContext.FaceVerificationSelfie = 7`. |
+| `IsAvatarReVerification` | `bool` | آیا این تلاش برای تطبیق مجدد آواتار است. |
+| `Status` | `FaceVerificationStatus` | وضعیت تلاش (`Pending = 1`, `Approved = 2`, `Rejected = 3`, `Failed = 4`). |
+| `SimilarityScore` | `double?` | امتیاز شباهت چهره. |
+| `LivenessScore` | `double?` | امتیاز زنده‌بودن (Liveness). |
+| `FailureReason` | `string?` | علت رد شدن یا خطا. |
+| `CreatedAtUtc` | `DateTime` | زمان ثبت تلاش (UTC). |
+| `ProcessedAtUtc` | `DateTime?` | زمان پردازش نتیجه (UTC). |
+
+---
+
 #### ۵. مدل دفتر کل رویدادهای اعتبار و تجربه (`ReputationLedger`)
 * **وراثت:** `BaseEntity`, `IAggregateRoot`, `ICreatedAuditable`, `IAppendOnlyEntity` *(جدول Append-Only و تغییرناپذیر)*
 * **مسیر:** `Ekip.Domain.Entities.Gamification`
@@ -153,6 +176,16 @@
 | `TotalHonor` | `int` | نمره اعتماد داخلی سیستم به کاربر (مخفی از دید کاربر؛ پیش‌فرض: `0` خنثی). |
 | `AggregatedCounters` | `IReadOnlyCollection<AggregatedCounters>` | لیست شمارنده‌های تجمیعی به تفکیک هر `ReputationEventType` (`JSONB`). |
 
+* **متدهای جدید `UserGamificationSummary`:** `Decrement` (در `AggregatedCounters` برای کاهش شمارنده هنگام برگرداندن رویداد) و `RevertReputationEvent` (برگرداندن تراکنش اعتبار و اصلاح `TotalXp`/`TotalHonor`/شمارنده‌ها).
+
+---
+
+#### ۶.۱ مدل‌های نشان (Badge) و چالش‌های گیمیفیکیشن (`Ekip.Domain.Entities.Gamification`)
+* **`Badge`** (`BaseEntity`, `IAggregateRoot`, `ICreatedAuditable`): تعریف نشان‌ها (`Code`, `Title`, `Description`, `IconKey`, `ConditionType`, `TriggerEventType?`, `Threshold`, `IsActive` و ...).
+* **`UserBadge`** (`BaseEntity`, `ICreatedAuditable`): نشان‌های کسب‌شده توسط کاربر با FK به `UserAccount` و `Badge` و زمان `UnlockedAtUtc`.
+* **`Mission`** (`BaseEntity`, `IAggregateRoot`, `ICreatedAuditable`): تعریف چالش/مأموریت (`Code`, `Title`, `Description`, `Recurrence`, `TriggerEventType`, `TargetCount`, `RewardXp`, `RewardHonor`, `RewardBadgeId?`, `IsActive`) با متدهای `GetPreviousPeriodKey` و `IsClaimablePeriodKey` برای کنترل دوره‌ای بودن و قابلیت دریافت جایزه.
+* **`UserMissionProgress`** (`BaseEntity`, `IAuditableEntity`): پیشرفت هر کاربر در هر مأموریت و دوره (`PeriodKey`, `CurrentCount`, `IsCompleted`, `CompletedAtUtc?`, `IsClaimed`, `ClaimedAtUtc?`).
+
 ---
 
 ### بخش چهارم: امنیت محتوای عمومی، نظرات و گراف ارتباطی (Trust, Safety & Social Graph)
@@ -175,6 +208,10 @@
 | `UpdatedAtUtc` | `DateTime?` | زمان آخرین تغییر وضعیت (UTC). |
 | `IsDeleted` | `bool` | فلگ حذف نرم رسانه. |
 | `DeletedAtUtc` | `DateTime?` | زمان حذف نرم رسانه (UTC). |
+
+* **قواعد Bucket و اسکن Anti-NSFW (`MediaAssetConfiguration` / `MediaAsset`):**
+  * جداسازی دو Bucket: `ekip-public` برای رسانه‌های عمومی (`EkipCover`, `UserAvatar`, `UserBanner`) و `ekip-private` برای رسانه‌های خصوصی (`ChatAttachment`, `ChatTheme`, `AbuseReportEvidence`, `FaceVerificationSelfie`). سلفی احراز چهره به‌صورت خصوصی ذخیره می‌شود و نیاز به انتظار اسکن NSFW ندارد.
+  * اسکن Anti-NSFW به‌صورت انحصاری برای `EkipCover` (رسانه عمومی اکیپ) اجرا می‌شود؛ `MediaAsset` حذف فیزیکی ندارد (Soft Delete) و `IAppendOnlyEntity` نیست اما حذف فیزیکی ممنوع است.
 
 ---
 
@@ -210,6 +247,7 @@
 | `RequesterId` | `Guid` (FK) | کاربر آغازگر درخواست (یا فرد بلاک‌کننده در وضعیت `Blocked`). |
 | `ReceiverId` | `Guid` (FK) | کاربر دریافت‌کننده درخواست (یا فرد بلاک‌شده). |
 | `Status` | `UserRelationStatus` | وضعیت رابطه (`Pending`, `Accepted`, `Rejected`, `UnFollowed`, `Blocked`). |
+| `pair_user_a` / `pair_user_b` | `Guid` (Shadow Computed ذخیره‌شده) | ستون‌های محاسبه‌شده در دیتابیس با `LEAST(RequestId, ReceiverId)` / `GREATEST(RequestId, ReceiverId)` جهت اعمال قیود یکتای غیرجهت‌دار و اجتناب از رکوردهای تکراری معکوس؛ همراه با ایندکس‌های نزولی Keyset Pagination. |
 | `CreatedAtUtc` | `DateTime` | زمان ایجاد رابطه (UTC). |
 | `UpdatedAtUtc` | `DateTime?` | زمان آخرین تغییر وضعیت رابطه (UTC). |
 
@@ -259,6 +297,9 @@
 * **`PersonalMbtiTypes` (`Enums.User`):** ۱۶ تیپ استاندارد MBTI (`INTJ`, `INTP`, `ENTJ`, `ENTP`, `INFJ`, `INFP`, `ENFJ`, `ENFP`, `ISTJ`, `ISFJ`, `ESTJ`, `ESFJ`, `ISTP`, `ISFP`, `ESTP`, `ESFP`)
 * **`UserRelationStatus` (`Enums.User`):** `Pending = 1`, `Accepted`, `Rejected`, `UnFollowed`, `Blocked`
 * **`ReputationEventType` (`Enums.Gamification`):** `EkipCreated`, `EkipCompleted`, `HostCanceledLate`, `LeftEkip`, `KickedFromEkip`, `NoShowPenalty`, `UserRated`, `UnwantedCompanionInvite`, `BlockedByUser`, `ReportConfirmed`, `NsfwViolation`, `FaceVerified`, `NationalIdVerified`, `ReferralBonus`, `MissionCompleted`, `SubscriptionPurchased`, `AdminManualAdjustment`
-* **`MediaUsageContext` (`Enums.Media`):** `EkipCover = 1` *(و سایر رسانه‌های عمومی)*
+* **`MediaUsageContext` (`Enums.Media`):** `EkipCover = 1`, `UserAvatar = 2`, `UserBanner = 3`, `ChatAttachment = 4`, `ChatTheme = 5`, `AbuseReportEvidence = 6`, `FaceVerificationSelfie = 7`.
 * **`MediaModerationStatus` (`Enums.PublicMedia` / `Enums.Media`):** `Pending = 1`, `Approved`, `Rejected`, `EscalatedToAdmin`
 * **`ProfileReviewModerationStatus` (`Enums.Review`):** `PendingByAI = 1`, `Approved`, `Rejected`, `PendingByAdmin`
+* **`FaceVerificationStatus` (`Enums.User`):** `Pending = 1`, `Approved = 2`, `Rejected = 3`, `Failed = 4`
+* **`ViewerRelationStatus` (`Enums.User`):** `None = 0`, `Self`, `Friends`, `PendingOutgoing`, `PendingIncoming`, `BlockedByMe`, `BlockedByTarget`
+* **`FriendRequestDirection` (`Enums.User`):** `Incoming = 1`, `Outgoing = 2`

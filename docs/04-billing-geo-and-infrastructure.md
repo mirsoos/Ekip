@@ -173,7 +173,7 @@
   * ایندکس یکتای جزئی روی `PreviousRefreshTokenHash` با فیلتر `previous_refresh_token_hash IS NOT NULL` (جهت تشخیص آنی Reuse توکن قبلی).
   * ایندکس جزئی روی `FcmPushToken` با فیلتر `fcm_push_token IS NOT NULL`.
   * ایندکس ترکیبی جزئی `(UserId, LastActiveAtUtc DESC, Id DESC)` با فیلتر `is_revoked = false` برای Keyset Pagination نشست‌های فعال.
-* **قوانین امنیتی و متدها:** `Create`, `ReactivateForLogin`, `RotateRefreshToken`, `Revoke`, `ReportTokenReuse`, `UpdatePushToken`. در هنگام `Revoke` و `ReportTokenReuse` مقدار `FcmPushToken` به `null` پاک می‌شود تا هیچ پوش امنیتی/عمومی به دستگاه ابطال‌شده ارسال نشود.
+* **قوانین امنیتی و متدها:** `Create`, `ReactivateForLogin`, `RotateRefreshToken`, `Revoke`, `ReportTokenReuse`, `UpdatePushToken`. در هنگام `Revoke` و `ReportTokenReuse` مقدار `FcmPushToken` به `null` پاک می‌شود تا هیچ پوش امنیتی/عمومی به دستگاه ابطال‌شده ارسال نشود. علاوه بر این، `UserDeviceSession.RevokeOtherActiveByUserIdAsync` در مخزن (Repository) برای ابطال سایر نشست‌های فعال کاربر به‌جز نشست جاری در جریان `ChangePassword` استفاده می‌شود (تعداد نشست‌های ابطال‌شده برگردانده می‌شود).
 
 | نام پراپرتی (Property) | نوع داده در C# (Type) | توضیحات و قوانین امنیتی |
 | :--- | :--- | :--- |
@@ -255,3 +255,42 @@
 | `PublicSystemSettings` / `PublicSystemSetting` / `UpsertSystemSettingLock` | `ekip:config:public:all` / `ekip:config:public:key:{key}` / `ekip:lock:upsert_setting:{key}` | کش تنظیمات عمومی سیستم و قفل بروزرسانی تنظیمات |
 | `CityTrends` / `CityPopularSearches` | `ekip:trend:city:{cityId:N}` / `ekip:trend:popular_search:{cityId:N}` | کش ترندها و جستجوهای محبوب هر شهر |
 | `SearchQueryBuffer` / `SearchQueryActiveCities` | `ekip:trend:search_buf:{cityId:N}:{yyyyMMdd}` / `ekip:trend:search_cities:{yyyyMMdd}` | بافر `SortedSet` جستجوهای روزانه و `Set` شهرهای فعال (TTL: 48h) |
+| `FaceVerificationCooldown` / `SubmitFaceVerificationLock` | `ekip:face_verify:cooldown:{userId:N}` / `ekip:lock:face_verify:{userId:N}` | Cooldown بین درخواست‌های احراز چهره و قفل جلوگیری از ثبت هم‌زمان |
+| `ClaimMissionRewardLock` | `ekip:lock:claim_mission:{userId:N}:{missionId:N}` | قفل دریافت هم‌زمان جایزه مأموریت |
+| `RateLimit` | `ekip:rl:{policyName.ToLower()}:{subjectKey}` | کلیدهای Distributed Rate Limiting (GCRA در Redis) |
+| `MediaUploadTicket` / `CompleteMediaUploadIdempotency` / `CompleteMediaUploadLock` / `ModerateMediaLock` | `ekip:media:upload_ticket:{mediaAssetId:N}` / `ekip:idempotency:complete_media:{userId:N}:{key:N}` / `ekip:lock:complete_media:{mediaAssetId:N}` / `ekip:lock:moderate_media:{mediaAssetId:N}` | تیکت آپلود Media، Idempotency و قفل‌های تکمیل آپلود و moderation |
+| `OAuthRegistrationToken` / `OAuthLoginLock` / `CompleteOAuthRegisterLock` / `OAuthLinkLock` | `ekip:auth:oauth_reg:{tokenHash}` / `ekip:lock:oauth_login:{provider}:{providerUserId}` / `ekip:lock:oauth_register:{tokenHash}` / `ekip:lock:oauth_link:{userId:N}` | توکن ثبت‌نام OAuth و قفل‌های ورود/تکمیل ثبت‌نام/لینک OAuth |
+| `OtpLogin` / `OtpCooldown` / `OtpLock` / `RegisterOtpVerificationToken` | `ekip:otp:login:{phoneOrEmail}` / `ekip:otp:cooldown:{otpStorageKey}` / `ekip:lock:otp:{otpStorageKey}` / `ekip:otp:reg_verified:{tokenHash}` | OTP ورود، cooldown ارسال OTP، قفل ثبت OTP و توکن تایید ثبت‌نام |
+
+---
+
+### بخش پنجم: زیرساخت‌های جدید `Ekip.Infrastructure`
+
+* **Google OAuth (`Security/OAuth/`):**
+  * `OAuthOptions` (بخش `OAuth`): `RegistrationTokenExpirationMinutes = 10`، `GoogleValidationMode` (`OAuthValidationMode`, پیش‌فرض `Deterministic`)، `GoogleAllowedClientIds`، `GoogleJwksUri` (`https://www.googleapis.com/oauth2/v3/certs`)، `GoogleValidIssuers`، `JwksCacheMinutes = 60`، `TimeoutSeconds = 10`.
+  * `GoogleOAuthTokenValidator` (`IOAuthTokenValidator`): اعتبارسنجی `id_token` گوگل و استخراج `provider_user_id`, `email`, `first_name`, `last_name`.
+* **OTP و ارسال پیامک/ایمیل (`Security/Otp/`, `Notifications/`):**
+  * `OtpOptions` (بخش `Otp`): `CodeLength = 6`، `CodeExpirationMinutes = 3`، `ResendCooldownSeconds = 60`، `MaxVerifyAttempts = 5`، `VerificationTokenExpirationMinutes = 10`.
+  * `OtpService` (`IOtpService`): تولید/ذخیره/اعتبارسنجی کدهای OTP در Redis (بر اساس کلیدهای `OtpRegister`, `OtpTwoFactor`, `OtpResetPassword`, `OtpLogin`).
+  * `NotificationDeliveryOptions` (بخش `NotificationDelivery`): `SmsProvider`/`EmailProvider` (پیش‌فرض `Deterministic`)، تنظیمات Sms.ir (`SmsIrVerifyEndpoint`, `SmsIrApiKey`, `SmsIrTemplateIds` بر اساس `OtpPurpose`, ...) و تنظیمات SMTP (`SmtpHost`, `SmtpPort`, `SmtpEnableSsl`, ...).
+  * `SmsIrSmsSender` (`ISmsSender`) و `SmtpEmailSender` (`IEmailSender`) به‌همراه نسخه‌های Deterministic.
+* **Object Storage و Anti-NSFW (`Storage/`, `ExternalChecks/Images/`):**
+  * `ObjectStorageOptions` (بخش `ObjectStorage`): `ServiceUrl` (برای `rustfs`)، `AccessKey`, `SecretKey`, `PublicBucketName` (`ekip-public`)، `PrivateBucketName` (`ekip-private`)، `AutoCreateBuckets`, `Region`, `ForcePathStyle`.
+  * `S3ObjectStorageService` (`IObjectStorageService`, مبتنی بر `AWSSDK.S3`): ایجاد Presigned Upload/Read URL و متد `GetObjectBytesAsync` برای خواندن بایت‌های فایل (لازم در اسکن NSFW و پردازش چهره).
+  * `NsfwModerationOptions` (بخش `NsfwModeration`) + `OpenAiImageNsfwScanner` (`IImageNsfwScanner`): اسکن محتوای نامناسب تصاویر عمومی (به‌طور انحصاری `EkipCover`).
+* **سرویس‌های AI واقعی (`AI/`):**
+  * `AiOptions` / `AiOptionsValidator` (بخش `Ai`): `Provider` (پیش‌فرض `Deterministic`)، `BaseUrl`، `ApiKey`، `AppReferer`، `AppTitle`، `Chat`/`Memory` (`Model`, `FallbackModel`, `MaxOutputTokens`, `Temperature`, `ReasoningEffort`, `TimeoutSeconds`) و `Embedding` (`Model`، `Dimensions = EkipSemanticVector.VectorDimensions`، `NormalizeL2 = true`، `TimeoutSeconds`).
+  * `OpenAiCompatibleEmbeddingService` (`IEmbeddingService`): Embedding ۱۵۳۶ بعدی با نرمال‌سازی L2 و کش L2 (Redis).
+  * `OpenAiCompatibleChatHelper`: فراخوانی Chat با **Global Timeout Budget** (بودجه زمانی کل درخواست).
+  * `OpenAiCompatibleAiCompanionService` (`IAiCompanionService`): پاسخ‌دهی دستیار AI با **JSON Schema** و **Whitelist** معتبرسازی خروجی.
+  * `OpenAiCompatibleAiMemoryExtractionService` (`IAiMemoryExtractionService`) + `EmbeddingTextBuilder` (ساخت متن ورودی embedding از Bio، Interests، MBTI و Persona Summary).
+* **Text Moderation سه‌لایه (`ExternalChecks/Texts/`):**
+  * `TextModerationOptions` / `TextModerationOptionsValidator` (بخش `TextModeration`): `Provider` (پیش‌فرض `Deterministic`)، `ApproveThreshold = 0.20`، `RejectThreshold = 0.80`، `Endpoint` (`https://api.openai.com/v1/moderations`)، `ApiKey`، `Model` (`omni-moderation-latest`)، `TimeoutSeconds = 15`.
+  * لایه‌ها: نرمال‌سازی Unicode/فارسی، Anti-Spam لینک، فراخوانی `/moderations` و `OpenAiCompatibleGuard`.
+* **Distributed Rate Limiting (`RateLimiting/`):**
+  * `IRateLimiterService` (در `Ekip.Application/Interfaces/`) و پیاده‌سازی `RedisGcraRateLimiter`: الگوریتم GCRA با **Lua Script اتمیک** و خواندن زمان از سرور Redis با `redis.call('TIME')`.
+* **Face Recognition (`FaceRecognization/`):**
+  * `IFaceVerificationService` + `FaceVerificationOptions` / `FaceVerificationOptionsValidator` (بخش `FaceVerification`): `Provider` (پیش‌فرض `Deterministic`)، `ModelsDirectory = FaceModels/buffalo_l`، فایل‌های مدل `det_10g.onnx`، `w600k_r50.onnx`، `MiniFASNetV2.onnx`، `EnableLiveness`، `SimilarityThreshold = 0.45`، `LivenessThreshold = 0.50`، `FaceScoreThreshold = 0.50`، `IouThreshold = 0.40`، `CooldownSeconds = 60`.
+  * `InsightFaceEngine`: بارگذاری مدل با `Microsoft.ML.OnnxRuntime` و پیش‌پردازش تصویر با `Cv2.ImDecode` (`OpenCvSharp4`)، شامل مدل تشخیص زنده‌بودن `MiniFASNetV2`.
+  * `InsightFaceVerificationService`: اجرای کامل تشخیص چهره و محاسبه شباهت/Liveness.
+  * `DeterministicFaceVerificationService`: پیاده‌سازی قطعی برای تست/محیط‌های بدون مدل واقعی.

@@ -1,4 +1,4 @@
-# 📡 مستندات کامل قراردادهای gRPC، پرداخت REST و امنیت لایه API (مرجع توسعه فرانت‌اند)
+﻿# 📡 مستندات کامل قراردادهای gRPC، پرداخت REST و امنیت لایه API (مرجع توسعه فرانت‌اند)
 
 این مستند بر اساس ۱۹ فایل `.proto` و سرویس‌های پیاده‌سازی‌شده در `Ekip.Api` تدوین شده و مرجع مستقیم تیم فرانت‌اند (موبایل و پنل وب ادمین) برای اتصال به بک‌اند است.
 
@@ -29,6 +29,7 @@
 | `Unauthorized` | `Unauthenticated` | توکن نامعتبر، منقضی یا نشست ابطال‌شده |
 | `Forbidden` | `PermissionDenied` | عدم دسترسی یا قفل/مسدود بودن حساب |
 | `Failure` / Unhandled | `Internal` | خطای داخلی سرور (`GENERAL.UNHANDLED_ERROR`) |
+| `TooManyRequests` | `ResourceExhausted` | عبور از محدودیت نرخ (Rate Limiting توزیع‌شده یا محدودیت cooldown) با ترِیلر `x-retry-after-seconds` |
 
 * **کلیدهای `Trailers` برای خواندن در کلاینت:**
   * `x-error-code`: کد خطای یکتا با فرمت `MODULE.ERROR_CODE` (مثلاً `AUTH.INVALID_CREDENTIALS` یا `BILLING.PAYMENT_EXPIRED`).
@@ -62,6 +63,13 @@
 | `UpdateUserSocialLinks` | `[Authorize]` | `UpdateUserSocialLinksGrpcRequest` (`repeated SocialLinkGrpcDto social_links`) | `UpdateUserSocialLinksGrpcResponse` (`bool success`) |
 | `UpdateUserInterests` | `[Authorize]` | `UpdateUserInterestsGrpcRequest` (`repeated string interests`) | `UpdateUserInterestsGrpcResponse` (`bool success`) |
 | `UpdateProfileDetails` | `[Authorize]` | `UpdateProfileDetailsGrpcRequest` | `UpdateProfileDetailsGrpcResponse` (`bool success`) |
+| `UpdateProfileMedia` | `[Authorize]` | `UpdateProfileMediaGrpcRequest` (`optional avatar_asset_id`, `optional banner_asset_id`, `bool clear_avatar`, `bool clear_banner`) | `UpdateProfileMediaGrpcResponse` (`bool success`) |
+| `UpdateProfilePrivacy` | `[Authorize]` | `UpdateProfilePrivacyGrpcRequest` (`bool is_searchable`, `bool show_contacts`, `bool show_last_seen`) | `UpdateProfilePrivacyGrpcResponse` (`bool success`) |
+| `ChangeUsername` | `[Authorize]` | `ChangeUsernameGrpcRequest` (`string new_username`) | `ChangeUsernameGrpcResponse` (`bool success`, `string username`) |
+| `ChangePassword` | `[Authorize]` | `ChangePasswordGrpcRequest` (`string current_password`, `string new_password`) | `ChangePasswordGrpcResponse` (`bool success`, `int32 revoked_other_sessions_count`) |
+| `SearchUsers` | `[Authorize]` | `SearchUsersGrpcRequest` (`string query`, `optional string cursor`, `optional int32 page_size`) | `SearchUsersGrpcResponse` (`repeated SearchUserItemGrpcDto items`, `optional next_cursor`, `bool has_more`) |
+| `SubmitFaceVerification` | `[Authorize]` | `SubmitFaceVerificationGrpcRequest` (`string selfie_media_asset_id`) | `SubmitFaceVerificationGrpcResponse` (`string attempt_id`, `int32 status`) |
+| `GetMyFaceVerificationStatus` | `[Authorize]` | `GetMyFaceVerificationStatusGrpcRequest` (خالی) | `GetMyFaceVerificationStatusGrpcResponse` (`bool is_face_verified`, `optional string verified_face_asset_id`, `optional FaceVerificationAttemptGrpcDto latest_attempt`) |
 | `LoginWithOAuth` | عمومی | `LoginWithOAuthGrpcRequest` | `LoginWithOAuthGrpcResponse` |
 | `CompleteOAuthRegistration` | عمومی | `CompleteOAuthRegistrationGrpcRequest` | `AuthTokensGrpcResponse` |
 | `LinkOAuthProvider` | `[Authorize]` | `LinkOAuthProviderGrpcRequest` (`int32 provider`, `string id_token`) | `OAuthActionGrpcResponse` (`bool success`) |
@@ -100,6 +108,10 @@
 * `UnfollowUser`: `UnfollowUserGrpcRequest { string target_user_id = 1; }`
 * `BlockUser`: `BlockUserGrpcRequest { string target_user_id = 1; }`
 * `UnblockUser`: `UnblockUserGrpcRequest { string target_user_id = 1; }`
+* `GetUserFriends`: `GetUserFriendsGrpcRequest` (`target_user_id`, `optional search`, `optional cursor`, `int32 page_size`) <- `GetUserFriendsGrpcResponse` (`repeated FriendListItemGrpcDto items`, `optional next_cursor`).
+* `GetPendingFriendRequests`: `GetPendingFriendRequestsGrpcRequest` (`FriendRequestDirection direction`, `optional cursor`, `int32 page_size`) <- `GetPendingFriendRequestsGrpcResponse` (`repeated FriendRequestItemGrpcDto items`, `optional next_cursor`).
+  * `FriendRequestDirection`: `Incoming = 1`, `Outgoing = 2`.
+  * `ViewerRelationStatus`: `None = 0`, `Self = 1`, `Friends = 2`, `PendingOutgoing = 3`, `PendingIncoming = 4`, `BlockedByMe = 5`, `BlockedByTarget = 6`.
 
 ---
 
@@ -113,6 +125,10 @@
 | `CheckInMember` | `[Authorize]` | `CheckInMemberGrpcRequest` (`idempotency_key`, `ekip_id`, `double latitude`, `double longitude`) | `CheckInMemberGrpcResponse` (`bool success`) |
 | `GetEkipDetails` | عمومی (اختیاری با JWT) | `GetEkipDetailsGrpcRequest` (`string ekip_id`) | `EkipDetailsGrpcResponse` |
 | `GetEkipFeed` | عمومی (اختیاری با JWT) | `GetEkipFeedGrpcRequest` | `GetEkipFeedGrpcResponse` |
+| `GetUserEkips` | `[Authorize]` | `GetUserEkipsGrpcRequest` (`target_user_id`, `optional int32 role_filter`, `optional int32 lifecycle_status_filter`, `optional cursor`, `optional int32 page_size`) | `GetUserEkipsGrpcResponse` (`repeated UserEkipItemGrpcDto items`, `optional next_cursor`, `bool has_more`) |
+| `GetEkipMembers` | `[Authorize]` | `GetEkipMembersGrpcRequest` (`ekip_id`, `optional cursor`, `optional int32 page_size`) | `GetEkipMembersGrpcResponse` (`bool is_details_private`, `bool can_view_members`, `int32 approved_members_count`, `optional int32 max_members`, `repeated EkipMemberItemGrpcDto items`, `optional next_cursor`, `bool has_more`) |
+
+* **جزئیات `EkipMemberItemGrpcDto`:** `membership_id`, `user_id`, `username`, `first_name`, `last_name`, `optional avatar_asset_id`, `is_face_verified`, `is_national_id_verified`, `int32 role`, `int32 attendance_status`, `joined_at_utc`.
 
 * **جزئیات `CreateEkipGrpcRequest`:** `idempotency_key`, `title`, `description`, `int32 category`, `sub_category`, `city_id`, `location_name`, `address_detail`, `double latitude`, `double longitude`, `bool is_details_private`, `int32 host_composition`, `int32 min_members`, `optional int32 max_members`, `event_date_time_utc`, `join_deadline_utc`, `repeated int32 allowed_join_types`, `int32 target_gender`, `optional int32 min_age`, `optional int32 max_age`, `optional int32 min_level`, `optional double min_public_score`, `optional int32 min_honor`, `bool premium_only`, `bool is_auto_accept`, `optional double estimated_cost`, `optional string recurring_ekip_id`, `optional string sponsored_place_id`, `repeated string host_companion_user_ids`, `repeated string tags`, `repeated string media_asset_ids`, `double duration_hours`.
 * **جزئیات `GetEkipFeedGrpcRequest`:** `string city_id`, `optional int32 category`, `optional double viewer_latitude`, `optional double viewer_longitude`, `optional double radius_meters`, `optional string cursor`, `optional int32 page_size`.
@@ -125,6 +141,10 @@
 * `ApproveEkipApplication`: `ApproveEkipApplicationGrpcRequest` (`idempotency_key`, `application_id`) ← `ApproveEkipApplicationGrpcResponse` (`bool success`).
 * `RejectEkipApplication`: `RejectEkipApplicationGrpcRequest` (`idempotency_key`, `application_id`, `optional string reason`) ← `RejectEkipApplicationGrpcResponse` (`bool success`).
 
+* `GetEkipApplications` (`[Authorize]`, فقط میزبان): `GetEkipApplicationsGrpcRequest` (`ekip_id`, `optional int32 status_filter`, `optional cursor`, `optional int32 page_size`) <- `GetEkipApplicationsGrpcResponse` (`repeated EkipApplicationItemGrpcDto items`, `optional next_cursor`, `bool has_more`).
+* `GetMyEkipApplications` (`[Authorize]`): `GetMyEkipApplicationsGrpcRequest` (`optional int32 status_filter`, `optional cursor`, `optional int32 page_size`) <- `GetMyEkipApplicationsGrpcResponse` (`repeated MyEkipApplicationItemGrpcDto items`, `optional next_cursor`, `bool has_more`).
+* `CancelEkipApplication` (`[Authorize]`): `CancelEkipApplicationGrpcRequest` (`string application_id`) <- `CancelEkipApplicationGrpcResponse` (`bool success`).
+* `EkipApplicationStatus`: `Draft = 1`, `PendingHostApproval = 2`, `Waitlisted = 3`, `Approved = 4`, `Rejected = 5`, `Canceled = 6`, `InvalidatedByCompanion = 7`.
 #### ۳.۳. `BookmarkGrpc` (`ekip.bookmark.v1` — `bookmark.proto`)
 تمامی متدها نیازمند `[Authorize]` هستند:
 * `SaveEkip`: `SaveEkipGrpcRequest` (`string ekip_id`) ← `SaveEkipGrpcResponse` (`string bookmark_id`).
@@ -138,6 +158,7 @@
 #### ۴.۱. `MessagingGrpc` (`ekip.messaging.v1` — `messaging.proto`)
 تمامی متدها نیازمند `[Authorize]` هستند:
 * `StartDirectConversation`: `StartDirectConversationGrpcRequest` (`string target_user_id`) ← `StartDirectConversationGrpcResponse` (`string conversation_id`).
+* `GetEkipConversation`: `GetEkipConversationGrpcRequest` (`string ekip_id`) <- `ConversationListItemGrpcDto`.
 * `SendMessage`: `SendMessageGrpcRequest` (`idempotency_key`, `conversation_id`, `int32 type`, `optional content_text`, `optional ChatAttachmentGrpcInput attachment`, `optional GeoLocationGrpcInput location`, `optional referenced_entity_id`, `optional reply_to_message_id`) ← `SendMessageGrpcResponse` (`string message_id`).
   * `ChatAttachmentGrpcInput`: `asset_id`, `file_name`, `mime_type`, `int64 file_size_bytes`, `optional int32 duration_seconds`, `optional int32 width`, `optional int32 height`.
   * `GeoLocationGrpcInput`: `double latitude`, `double longitude`.
@@ -164,7 +185,7 @@
 * `MarkNotificationAsRead`: `MarkNotificationAsReadGrpcRequest` (`string notification_id`) ← `NotificationActionGrpcResponse` (`bool success`).
 * `MarkAllNotificationsAsRead`: `MarkAllNotificationsAsReadGrpcRequest` (خالی) ← `MarkAllNotificationsAsReadGrpcResponse` (`int32 marked_count`).
 * `GetUserNotifications`: `GetUserNotificationsGrpcRequest` (`bool unread_only`, `optional cursor`, `optional int32 page_size`) ← `GetUserNotificationsGrpcResponse` (`repeated NotificationItemGrpcDto items`, `optional next_cursor`, `bool has_more`).
-  * `NotificationItemGrpcDto`: `id`, `recipient_id`, `optional actor_id`, `int32 type` (`1..24`), `title`, `body`, `optional reference_entity_id`, `optional deep_link`, `bool is_read`, `optional read_at_utc`, `created_at_utc`.
+  * `NotificationItemGrpcDto`: `id`, `recipient_id`, `optional actor_id`, `int32 type` (`1..29`), `title`, `body`, `optional reference_entity_id`, `optional deep_link`, `bool is_read`, `optional read_at_utc`, `created_at_utc`.
 * `GetUnreadNotificationsCount`: `GetUnreadNotificationsCountGrpcRequest` (خالی) ← `GetUnreadNotificationsCountGrpcResponse` (`int32 unread_count`).
 
 #### ۴.۴. `GamificationGrpc` (`ekip.gamification.v1` — `Gamification.proto`)
@@ -229,6 +250,8 @@
 
 | متد RPC | دسترسی | Request | Response |
 | :--- | :--- | :--- | :--- |
+| `GetSubscriptionPlans` | `[Authorize]` | `GetSubscriptionPlansGrpcRequest` (خالی) | `GetSubscriptionPlansGrpcResponse` (`repeated SubscriptionPlanGrpcDto items`) |
+| `GetMySubscription` | `[Authorize]` | `GetMySubscriptionGrpcRequest` (خالی) | `GetMySubscriptionGrpcResponse` |
 | `CreateWallet` | `[Authorize]` | `CreateWalletGrpcRequest` (`currency`, `optional label`, `bool is_default`) | `CreateWalletGrpcResponse` (`string wallet_id`) |
 | `UpdateWalletSettings` | `[Authorize]` | `UpdateWalletSettingsGrpcRequest` (`wallet_id`, `optional label`, `bool is_default`) | `BillingOperationGrpcResponse` (`bool success`) |
 | `DeactivateWallet` / `ActivateWallet` | `[Authorize]` | `WalletIdGrpcRequest` (`string wallet_id`) | `BillingOperationGrpcResponse` (`bool success`) |
@@ -313,7 +336,7 @@
 | `ModerateMediaByAdmin` | `ModeratorOrAbove` | `ModerateMediaByAdminGrpcRequest` (`media_asset_id`, `bool approve`, `optional reason`, `optional ip_address`) | `MediaActionGrpcResponse` (`bool success`) |
 
 * **Enumهای کلیدی رسانه:**
-  * `MediaUsageContext`: `1=EkipCover`, `2=UserAvatar`, `3=UserBanner`, `4=ChatAttachment`, `5=ChatTheme`, `6=AbuseReportEvidence`.
+  * `MediaUsageContext`: `1=EkipCover`, `2=UserAvatar`, `3=UserBanner`, `4=ChatAttachment`, `5=ChatTheme`, `6=AbuseReportEvidence`, `7=FaceVerificationSelfie` (ذخیره خصوصی در `ekip-private`، بدون انتظار اسکن NSFW).
   * `MediaModerationStatus`: `1=Pending`, `2=Approved`, `3=Rejected`, `4=EscalatedToAdmin`.
 * **جزئیات پیام‌های `media.proto`:**
   * `RequestMediaUploadGrpcRequest`: `int32 usage_context`, `string content_type`, `int64 file_size_bytes`, `optional string file_name`.
@@ -321,3 +344,32 @@
   * `MediaReadUrlGrpcResponse`: `string media_asset_id`, `string read_url`, `bool is_public_url`, `optional Timestamp expires_at_utc`.
   * `MediaAssetGrpcDto`: `id`, `uploader_id`, `int32 usage_context`, `storage_key`, `int32 moderation_status`, `optional double nsfw_probability`, `optional string error`, `optional Timestamp scanned_at_utc`, `Timestamp created_at_utc`, `optional Timestamp updated_at_utc`, `optional string public_url`.
   * `GetMediaAssetsPagedGrpcResponse`: `repeated MediaAssetGrpcDto items`, `optional string next_cursor`, `bool has_more`.
+
+---
+
+### ۹. لایه API، gRPC-Web، CORS و Distributed Rate Limiting
+
+* **ترتیب واقعی Middlewareها در `Program.cs`:**
+  1. `app.MapDefaultEndpoints()`
+  2. `app.UseExceptionHandler()`
+  3. `app.MapOpenApi()`
+  4. `app.UseRouting()`
+  5. `app.UseGrpcWeb(new GrpcWebOptions { DefaultEnabled = true })`
+  6. `app.UseCors(CorsOptions.PolicyName)`
+  7. `app.UseAuthentication()` و `app.UseAuthorization()`
+  8. ثبت سرویس‌ها با `app.MapGrpcService<...>().RequireCors(CorsOptions.PolicyName)` برای هر ۱۹ سرویس gRPC (به‌علاوه `MapControllers()`)
+  9. `GrpcRateLimitInterceptor` به‌صورت Interceptor روی gRPC (`options.Interceptors.Add<GrpcRateLimitInterceptor>()`).
+
+* **`CorsOptions` (بخش `Cors`):**
+  * `PolicyName = "EkipCors"`، `AllowedOrigins`، `AllowedHeaders`، `AllowedMethods` و `ExposedHeaders` شامل `x-retry-after-seconds` و `x-rate-limit-policy`؛ `PreflightMaxAgeMinutes`؛ `AllowCredentials`.
+  * سرویس `AddCors` با `.WithOrigins(...).WithHeaders(...).WithExposedHeaders(...).SetPreflightMaxAge(...)` و در صورت `AllowCredentials` افزودن `.AllowCredentials()`.
+  * `MapInboundClaims = false` در گزینه‌های JWT (تا Claimهای `sub`/`sid` تغییر نام ندهند).
+
+* **`GrpcRateLimitInterceptor` (`Ekip.Api/gRPC/GrpcRateLimitInterceptor.cs`):**
+  * انتخاب Policy از `RateLimitOptions` و ارزیابی سهمیه از طریق `IRateLimiterService` (`RedisGcraRateLimiter`).
+  * **استراتژی کلیدها (`KeyStrategy`):** `Ip`، `UserId` (از JWT Claim `sub`) و `UserOrIp` (اولویت UserId، در نبود آن IP).
+  * **رفتار خطا:** در صورت خطای Redis بر اساس `FailOpen` یا `FailClosed` تصمیم می‌گیرد.
+  * در صورت عبور از سهمیه: `StatusCode.ResourceExhausted` با ترِیلرهای `x-retry-after-seconds` و `x-rate-limit-policy` و کد خطای محدودیت نرخ برگردانده می‌شود.
+
+* **`RateLimitOptions` / `RateLimitOptionsValidator` (بخش `RateLimiting`):** شامل `Enabled`, `FailOpenOnRedisError`, `KeyPrefix` و لیست Policyها (`Name`, `PermitLimit`, `WindowSeconds`, ...).
+
