@@ -71,4 +71,24 @@ internal sealed class UserDeviceSessionRepository(EkipDbContext dbContext) : IUs
     {
         dbContext.UserDeviceSessions.Add(session);
     }
+
+    public Task<int> RevokeOtherActiveByUserIdAsync(
+        Guid userId,
+        Guid excludeSessionId,
+        SessionRevokeReason reason,
+        DateTime utcNow,
+        CancellationToken cancellationToken = default)
+    {
+        return dbContext.UserDeviceSessions
+            .AsNoTracking()
+            .Where(s => s.UserId == userId && s.Id != excludeSessionId && !s.IsRevoked)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(s => s.IsRevoked, true)
+                .SetProperty(s => s.RevokedAtUtc, utcNow)
+                .SetProperty(s => s.RevokedReason, reason)
+                .SetProperty(s => s.TokenVersion, s => s.TokenVersion + 1)
+                .SetProperty(s => s.UpdatedAtUtc, utcNow)
+                .SetProperty(s => s.FcmPushToken, (string?)null),
+                cancellationToken);
+    }
 }

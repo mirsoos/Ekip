@@ -5,6 +5,7 @@ using Ekip.Application.Helpers;
 using Ekip.Application.Interfaces;
 using Ekip.Application.Interfaces.Queries.Ekip;
 using Ekip.Domain.Enums.Ekip;
+using Ekip.Domain.Enums.EkipApplication;
 using System.Text;
 using System.Text.Json;
 
@@ -708,5 +709,401 @@ internal sealed class EkipQueries(ISqlConnectionFactory connectionFactory) : IEk
         public int LifecycleStatus { get; init; }
         public string[]? Tags { get; init; }
         public Guid[]? MediaAssetIds { get; init; }
+    }
+    private const string GetEkipMembersAccessSql = """
+        SELECT
+            e.is_details_private AS IsDetailsPrivate,
+            e.approved_members_count AS ApprovedMembersCount,
+            e.max_members AS MaxMembers,
+            (
+                NOT e.is_details_private
+                OR e.creator_id = @ViewerUserId
+                OR EXISTS (
+                    SELECT 1
+                    FROM ekip_member m
+                    WHERE m.ekip_id = e.id
+                      AND m.user_id = @ViewerUserId
+                      AND m.membership_status = @ActiveMembershipStatus
+                )
+            ) AS CanViewMembers
+        FROM ekip e
+        WHERE e.id = @EkipId
+          AND e.is_deleted = FALSE
+        LIMIT 1;
+        """;
+
+    private const string GetEkipMembersListPrefix = """
+        SELECT
+            m.id AS MembershipId,
+            m.user_id AS UserId,
+            u.username AS Username,
+            p.first_name AS FirstName,
+            p.last_name AS LastName,
+            p.avatar_asset_id AS AvatarAssetId,
+            u.is_face_verified AS IsFaceVerified,
+            u.is_national_id_verified AS IsNationalIdVerified,
+            m.role AS Role,
+            m.attendance_status AS AttendanceStatus,
+            m.created_at_utc AS JoinedAtUtc
+        FROM ekip_member m
+        INNER JOIN user_account u ON u.id = m.user_id
+        INNER JOIN user_profile p ON p.user_id = m.user_id
+        WHERE m.ekip_id = @EkipId
+          AND m.membership_status = @ActiveMembershipStatus
+          AND u.is_deleted = FALSE
+        """;
+
+    private const string GetEkipHostAccessSql = """
+        SELECT (creator_id = @ViewerUserId) AS IsHost
+        FROM ekip
+        WHERE id = @EkipId
+          AND is_deleted = FALSE
+        LIMIT 1;
+        """;
+
+    private const string GetEkipApplicationsSelectPrefix = """
+        SELECT
+            a.id AS ApplicationId,
+            a.ekip_id AS EkipId,
+            a.applicant_id AS ApplicantId,
+            u.username AS ApplicantUsername,
+            p.first_name AS ApplicantFirstName,
+            p.last_name AS ApplicantLastName,
+            p.avatar_asset_id AS ApplicantAvatarAssetId,
+            u.is_face_verified AS ApplicantIsFaceVerified,
+            COALESCE(g.current_level, 1) AS ApplicantLevel,
+            COALESCE(g.public_score, 0) AS ApplicantPublicScore,
+            a.join_type AS JoinType,
+            a.intro_note AS IntroNote,
+            a.application_status AS Status,
+            comp.companion_ids AS CompanionUserIds,
+            a.created_at_utc AS CreatedAtUtc,
+            a.updated_at_utc AS UpdatedAtUtc
+        FROM ekip_application a
+        INNER JOIN user_account u ON u.id = a.applicant_id
+        INNER JOIN user_profile p ON p.user_id = a.applicant_id
+        LEFT JOIN user_gamification_summary g ON g.user_id = a.applicant_id
+        LEFT JOIN LATERAL (
+            SELECT COALESCE(ARRAY_AGG(ac.companion_user_id ORDER BY ac.id), '{}'::uuid[]) AS companion_ids
+            FROM application_companion ac
+            WHERE ac.ekip_application_id = a.id
+        ) comp ON TRUE
+        WHERE a.ekip_id = @EkipId
+          AND a.is_deleted = FALSE
+        """;
+
+    private const string GetMyEkipApplicationsSelectPrefix = """
+        SELECT
+            a.id AS ApplicationId,
+            a.ekip_id AS EkipId,
+            e.title AS EkipTitle,
+            e.media_asset_ids AS EkipMediaAssetIds,
+            e.location_name AS EkipLocationName,
+            e.event_date_time_utc AS EkipEventDateTimeUtc,
+            e.lifecycle_status AS EkipLifecycleStatus,
+            a.join_type AS JoinType,
+            a.intro_note AS IntroNote,
+            a.application_status AS Status,
+            comp.companion_ids AS CompanionUserIds,
+            a.created_at_utc AS CreatedAtUtc,
+            a.updated_at_utc AS UpdatedAtUtc
+        FROM ekip_application a
+        INNER JOIN ekip e ON e.id = a.ekip_id
+        LEFT JOIN LATERAL (
+            SELECT COALESCE(ARRAY_AGG(ac.companion_user_id ORDER BY ac.id), '{}'::uuid[]) AS companion_ids
+            FROM application_companion ac
+            WHERE ac.ekip_application_id = a.id
+        ) comp ON TRUE
+        WHERE a.applicant_id = @ApplicantUserId
+          AND a.is_deleted = FALSE
+          AND e.is_deleted = FALSE
+        """;
+
+    public async Task<EkipMembersResultDto?> GetEkipMembersAsync(
+        Guid ekipId,
+        Guid viewerUserId,
+        string? cursor,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        if (!CursorCodec.TryDecodeId(cursor, out var cursorId))
+        {
+            return new EkipMembersResultDto(
+                IsDetailsPrivate: false,
+                CanViewMembers: false,
+                ApprovedMembersCount: 0,
+                MaxMembers: null,
+                Members: CursorPagedResult<EkipMemberItemDto>.Empty);
+        }
+
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
+
+        var access = await connection.QuerySingleOrDefaultAsync<EkipMembersAccessRow>(new CommandDefinition(
+            GetEkipMembersAccessSql,
+            new
+            {
+                EkipId = ekipId,
+                ViewerUserId = viewerUserId,
+                ActiveMembershipStatus = (int)EkipMembershipStatus.Active
+            },
+            cancellationToken: cancellationToken));
+
+        if (access is null)
+            return null;
+
+        if (!access.CanViewMembers)
+        {
+            return new EkipMembersResultDto(
+                access.IsDetailsPrivate,
+                CanViewMembers: false,
+                access.ApprovedMembersCount,
+                access.MaxMembers,
+                CursorPagedResult<EkipMemberItemDto>.Empty);
+        }
+
+        var sqlBuilder = new StringBuilder(GetEkipMembersListPrefix);
+        var parameters = new DynamicParameters();
+        parameters.Add("EkipId", ekipId);
+        parameters.Add("ActiveMembershipStatus", (int)EkipMembershipStatus.Active);
+        parameters.Add("FetchLimit", pageSize + 1);
+
+        if (cursorId.HasValue)
+        {
+            sqlBuilder.Append("\n  AND m.id > @CursorId");
+            parameters.Add("CursorId", cursorId.Value);
+        }
+
+        sqlBuilder.Append("\nORDER BY m.id ASC\nLIMIT @FetchLimit;");
+
+        var rows = await connection.QueryAsync<EkipMemberRow>(new CommandDefinition(
+            sqlBuilder.ToString(),
+            parameters,
+            cancellationToken: cancellationToken));
+
+        var items = rows.Select(r => new EkipMemberItemDto(
+            r.MembershipId,
+            r.UserId,
+            r.Username,
+            r.FirstName,
+            r.LastName,
+            r.AvatarAssetId,
+            r.IsFaceVerified,
+            r.IsNationalIdVerified,
+            (EkipRole)r.Role,
+            (AttendanceStatus)r.AttendanceStatus,
+            r.JoinedAtUtc)).ToList();
+
+        var page = CursorPagedResult<EkipMemberItemDto>.Create(
+            items,
+            pageSize,
+            item => CursorCodec.EncodeId(item.MembershipId));
+
+        return new EkipMembersResultDto(
+            access.IsDetailsPrivate,
+            CanViewMembers: true,
+            access.ApprovedMembersCount,
+            access.MaxMembers,
+            page);
+    }
+
+    public async Task<(bool EkipExists, bool IsHost, CursorPagedResult<EkipApplicationItemDto> Page)> GetEkipApplicationsAsync(
+        Guid ekipId,
+        Guid viewerUserId,
+        EkipApplicationStatus? statusFilter,
+        string? cursor,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        if (!CursorCodec.TryDecodeId(cursor, out var cursorId))
+            return (true, true, CursorPagedResult<EkipApplicationItemDto>.Empty);
+
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
+
+        var isHost = await connection.QuerySingleOrDefaultAsync<bool?>(new CommandDefinition(
+            GetEkipHostAccessSql,
+            new { EkipId = ekipId, ViewerUserId = viewerUserId },
+            cancellationToken: cancellationToken));
+
+        if (!isHost.HasValue)
+            return (false, false, CursorPagedResult<EkipApplicationItemDto>.Empty);
+
+        if (!isHost.Value)
+            return (true, false, CursorPagedResult<EkipApplicationItemDto>.Empty);
+
+        var sqlBuilder = new StringBuilder(GetEkipApplicationsSelectPrefix);
+        var parameters = new DynamicParameters();
+        parameters.Add("EkipId", ekipId);
+        parameters.Add("FetchLimit", pageSize + 1);
+
+        if (statusFilter.HasValue)
+        {
+            sqlBuilder.Append("\n  AND a.application_status = @StatusFilter");
+            parameters.Add("StatusFilter", (int)statusFilter.Value);
+        }
+
+        if (cursorId.HasValue)
+        {
+            sqlBuilder.Append("\n  AND a.id < @CursorId");
+            parameters.Add("CursorId", cursorId.Value);
+        }
+
+        sqlBuilder.Append("\nORDER BY a.id DESC\nLIMIT @FetchLimit;");
+
+        var rows = await connection.QueryAsync<EkipApplicationRow>(new CommandDefinition(
+            sqlBuilder.ToString(),
+            parameters,
+            cancellationToken: cancellationToken));
+
+        var items = rows.Select(r =>
+        {
+            var companions = r.CompanionUserIds ?? [];
+            return new EkipApplicationItemDto(
+                r.ApplicationId,
+                r.EkipId,
+                r.ApplicantId,
+                r.ApplicantUsername,
+                r.ApplicantFirstName,
+                r.ApplicantLastName,
+                r.ApplicantAvatarAssetId,
+                r.ApplicantIsFaceVerified,
+                r.ApplicantLevel,
+                r.ApplicantPublicScore,
+                (EkipComposition)r.JoinType,
+                PartySize: companions.Length + 1,
+                r.IntroNote,
+                (EkipApplicationStatus)r.Status,
+                companions,
+                r.CreatedAtUtc,
+                r.UpdatedAtUtc);
+        }).ToList();
+
+        var page = CursorPagedResult<EkipApplicationItemDto>.Create(
+            items,
+            pageSize,
+            item => CursorCodec.EncodeId(item.ApplicationId));
+
+        return (true, true, page);
+    }
+
+    public async Task<CursorPagedResult<MyEkipApplicationItemDto>> GetMyEkipApplicationsAsync(
+        Guid applicantUserId,
+        EkipApplicationStatus? statusFilter,
+        string? cursor,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        if (!CursorCodec.TryDecodeId(cursor, out var cursorId))
+            return CursorPagedResult<MyEkipApplicationItemDto>.Empty;
+
+        var sqlBuilder = new StringBuilder(GetMyEkipApplicationsSelectPrefix);
+        var parameters = new DynamicParameters();
+        parameters.Add("ApplicantUserId", applicantUserId);
+        parameters.Add("FetchLimit", pageSize + 1);
+
+        if (statusFilter.HasValue)
+        {
+            sqlBuilder.Append("\n  AND a.application_status = @StatusFilter");
+            parameters.Add("StatusFilter", (int)statusFilter.Value);
+        }
+
+        if (cursorId.HasValue)
+        {
+            sqlBuilder.Append("\n  AND a.id < @CursorId");
+            parameters.Add("CursorId", cursorId.Value);
+        }
+
+        sqlBuilder.Append("\nORDER BY a.id DESC\nLIMIT @FetchLimit;");
+
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
+
+        var rows = await connection.QueryAsync<MyEkipApplicationRow>(new CommandDefinition(
+            sqlBuilder.ToString(),
+            parameters,
+            cancellationToken: cancellationToken));
+
+        var items = rows.Select(r =>
+        {
+            var companions = r.CompanionUserIds ?? [];
+            return new MyEkipApplicationItemDto(
+                r.ApplicationId,
+                r.EkipId,
+                r.EkipTitle,
+                r.EkipMediaAssetIds is { Length: > 0 } ? r.EkipMediaAssetIds[0] : null,
+                r.EkipLocationName,
+                r.EkipEventDateTimeUtc,
+                (EkipLifecycleStatus)r.EkipLifecycleStatus,
+                (EkipComposition)r.JoinType,
+                PartySize: companions.Length + 1,
+                r.IntroNote,
+                (EkipApplicationStatus)r.Status,
+                companions,
+                r.CreatedAtUtc,
+                r.UpdatedAtUtc);
+        }).ToList();
+
+        return CursorPagedResult<MyEkipApplicationItemDto>.Create(
+            items,
+            pageSize,
+            item => CursorCodec.EncodeId(item.ApplicationId));
+    }
+
+    private sealed class EkipMembersAccessRow
+    {
+        public bool IsDetailsPrivate { get; init; }
+        public int ApprovedMembersCount { get; init; }
+        public int? MaxMembers { get; init; }
+        public bool CanViewMembers { get; init; }
+    }
+
+    private sealed class EkipMemberRow
+    {
+        public Guid MembershipId { get; init; }
+        public Guid UserId { get; init; }
+        public string Username { get; init; } = null!;
+        public string FirstName { get; init; } = null!;
+        public string LastName { get; init; } = null!;
+        public Guid? AvatarAssetId { get; init; }
+        public bool IsFaceVerified { get; init; }
+        public bool IsNationalIdVerified { get; init; }
+        public int Role { get; init; }
+        public int AttendanceStatus { get; init; }
+        public DateTime JoinedAtUtc { get; init; }
+    }
+
+    private sealed class EkipApplicationRow
+    {
+        public Guid ApplicationId { get; init; }
+        public Guid EkipId { get; init; }
+        public Guid ApplicantId { get; init; }
+        public string ApplicantUsername { get; init; } = null!;
+        public string ApplicantFirstName { get; init; } = null!;
+        public string ApplicantLastName { get; init; } = null!;
+        public Guid? ApplicantAvatarAssetId { get; init; }
+        public bool ApplicantIsFaceVerified { get; init; }
+        public int ApplicantLevel { get; init; }
+        public decimal ApplicantPublicScore { get; init; }
+        public int JoinType { get; init; }
+        public string IntroNote { get; init; } = null!;
+        public int Status { get; init; }
+        public Guid[]? CompanionUserIds { get; init; }
+        public DateTime CreatedAtUtc { get; init; }
+        public DateTime? UpdatedAtUtc { get; init; }
+    }
+
+    private sealed class MyEkipApplicationRow
+    {
+        public Guid ApplicationId { get; init; }
+        public Guid EkipId { get; init; }
+        public string EkipTitle { get; init; } = null!;
+        public Guid[]? EkipMediaAssetIds { get; init; }
+        public string EkipLocationName { get; init; } = null!;
+        public DateTime EkipEventDateTimeUtc { get; init; }
+        public int EkipLifecycleStatus { get; init; }
+        public int JoinType { get; init; }
+        public string IntroNote { get; init; } = null!;
+        public int Status { get; init; }
+        public Guid[]? CompanionUserIds { get; init; }
+        public DateTime CreatedAtUtc { get; init; }
+        public DateTime? UpdatedAtUtc { get; init; }
     }
 }

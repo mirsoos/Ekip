@@ -14,6 +14,7 @@ service MessagingGrpc {
   rpc DeleteChatMessage (DeleteChatMessageGrpcRequest) returns (MessagingActionGrpcResponse);
   rpc GetConversations (GetConversationsGrpcRequest) returns (GetConversationsGrpcResponse);
   rpc GetConversationMessages (GetConversationMessagesGrpcRequest) returns (GetConversationMessagesGrpcResponse);
+  rpc GetEkipConversation (GetEkipConversationGrpcRequest) returns (ConversationListItemGrpcDto);
 }
 
 message StartDirectConversationGrpcRequest {
@@ -137,4 +138,8 @@ message GetConversationMessagesGrpcResponse {
   repeated ChatMessageItemGrpcDto items = 1;
   optional string next_cursor = 2;
   bool has_more = 3;
+}
+
+message GetEkipConversationGrpcRequest {
+  string ekip_id = 1;
 }

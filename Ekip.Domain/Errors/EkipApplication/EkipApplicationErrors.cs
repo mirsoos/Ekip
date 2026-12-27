@@ -139,4 +139,8 @@ public static class EkipApplicationErrors
     public static readonly Error InvalidRejectionReason = Error.Validation(
         "APPLICATION.INVALID_REJECTION_REASON",
         "Rejection reason cannot exceed 500 characters.");
+
+    public static readonly Error UnauthorizedApplicantAction = Error.Forbidden(
+        "APPLICATION.UNAUTHORIZED_APPLICANT_ACTION",
+        "Only the applicant who submitted this application can cancel it.");
 }

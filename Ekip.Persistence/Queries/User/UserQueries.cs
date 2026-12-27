@@ -399,6 +399,99 @@ internal sealed class UserQueries(ISqlConnectionFactory connectionFactory) : IUs
             item => CursorCodec.EncodeComposite(new RelationCursor(item.RequestedAtUtc, item.RelationId)));
     }
 
+    private const int MinUsernameSearchLength = 3;
+
+    private const string SearchUsersSql = """
+        SELECT
+            u.id AS UserId,
+            u.username AS Username,
+            p.first_name AS FirstName,
+            p.last_name AS LastName,
+            p.avatar_asset_id AS AvatarAssetId,
+            u.is_face_verified AS IsFaceVerified,
+            u.is_national_id_verified AS IsNationalIdVerified,
+            COALESCE(g.current_level, 1) AS CurrentLevel
+        FROM user_account u
+        INNER JOIN user_profile p ON p.user_id = u.id
+        LEFT JOIN user_gamification_summary g ON g.user_id = u.id
+        WHERE u.is_deleted = FALSE
+          AND u.id <> @ViewerUserId
+          AND p.is_searchable = TRUE
+          AND u.username ILIKE @PrefixPattern
+          AND NOT EXISTS (
+              SELECT 1
+              FROM user_relation r
+              WHERE r.pair_user_a = LEAST(u.id, @ViewerUserId)
+                AND r.pair_user_b = GREATEST(u.id, @ViewerUserId)
+                AND r.status = @BlockedStatus
+          )
+          AND (CAST(@CursorUsername AS text) IS NULL OR (
+                u.username > CAST(@CursorUsername AS text)
+                OR (u.username = CAST(@CursorUsername AS text) AND u.id > CAST(@CursorId AS uuid))
+              ))
+        ORDER BY u.username ASC, u.id ASC
+        LIMIT @FetchLimit;
+        """;
+
+    public async Task<CursorPagedResult<SearchUserItemDto>> SearchUsersAsync(
+        Guid viewerUserId,
+        string usernameQuery,
+        string? cursor,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var normalized = usernameQuery?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (normalized.Length < MinUsernameSearchLength)
+            return CursorPagedResult<SearchUserItemDto>.Empty;
+
+        if (!CursorCodec.TryDecodeComposite<UserSearchCursor>(cursor, out var decodedCursor))
+            return CursorPagedResult<SearchUserItemDto>.Empty;
+
+        var prefixPattern = $"{EscapeLikePattern(normalized)}%";
+
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
+
+        var rows = await connection.QueryAsync<SearchUserRow>(new CommandDefinition(
+            SearchUsersSql,
+            new
+            {
+                ViewerUserId = viewerUserId,
+                PrefixPattern = prefixPattern,
+                BlockedStatus = (int)UserRelationStatus.Blocked,
+                CursorUsername = decodedCursor?.Username,
+                CursorId = decodedCursor?.UserId,
+                FetchLimit = pageSize + 1
+            },
+            cancellationToken: cancellationToken));
+
+        var items = rows.Select(r => new SearchUserItemDto(
+            r.UserId,
+            r.Username,
+            r.FirstName,
+            r.LastName,
+            r.AvatarAssetId,
+            r.IsFaceVerified,
+            r.IsNationalIdVerified,
+            r.CurrentLevel)).ToList();
+
+        return CursorPagedResult<SearchUserItemDto>.Create(
+            items,
+            pageSize,
+            item => CursorCodec.EncodeComposite(new UserSearchCursor(item.Username, item.UserId)));
+    }
+
+    private sealed class SearchUserRow
+    {
+        public Guid UserId { get; init; }
+        public string Username { get; init; } = null!;
+        public string FirstName { get; init; } = null!;
+        public string LastName { get; init; } = null!;
+        public Guid? AvatarAssetId { get; init; }
+        public bool IsFaceVerified { get; init; }
+        public bool IsNationalIdVerified { get; init; }
+        public int CurrentLevel { get; init; }
+    }
+
     private static string EscapeLikePattern(string value) =>
         value
             .Replace("\\", "\\\\", StringComparison.Ordinal)

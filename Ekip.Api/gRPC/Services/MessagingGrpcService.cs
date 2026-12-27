@@ -7,6 +7,7 @@ using Ekip.Application.Features.Messaging.Commands.SendMessage;
 using Ekip.Application.Features.Messaging.Commands.StartDirectConversation;
 using Ekip.Application.Features.Messaging.Queries.GetConversationMessages;
 using Ekip.Application.Features.Messaging.Queries.GetConversations;
+using Ekip.Application.Features.Messaging.Queries.GetEkipConversation;
 using Ekip.Domain.Enums.Messaging;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
@@ -160,6 +161,20 @@ public sealed class MessagingGrpcService(ISender sender) : MessagingGrpc.Messagi
             response.Items.Add(MapToMessageGrpcDto(item));
 
         return response;
+    }
+
+    public override async Task<ConversationListItemGrpcDto> GetEkipConversation(
+        GetEkipConversationGrpcRequest request,
+        ServerCallContext context)
+    {
+        var viewerUserId = context.GetAuthenticatedUserId();
+        var result = await sender.Send(
+            new GetEkipConversationQuery(
+                EkipId: ParseGuid(request.EkipId),
+                ViewerUserId: viewerUserId),
+            context.CancellationToken);
+
+        return MapToConversationGrpcDto(result.GetValueOrThrowRpc());
     }
 
     private static Guid ParseGuid(string? raw) =>

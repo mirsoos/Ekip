@@ -30,6 +30,10 @@ service UserGrpc {
   rpc RequestTwoFactorOtp (RequestTwoFactorOtpGrpcRequest) returns (OtpDispatchGrpcResponse);
   rpc SetTwoFactorWithOtp (SetTwoFactorWithOtpGrpcRequest) returns (OtpActionGrpcResponse);
   rpc UpdateProfileMedia (UpdateProfileMediaGrpcRequest) returns (UpdateProfileMediaGrpcResponse);
+  rpc UpdateProfilePrivacy (UpdateProfilePrivacyGrpcRequest) returns (UpdateProfilePrivacyGrpcResponse);
+  rpc ChangeUsername (ChangeUsernameGrpcRequest) returns (ChangeUsernameGrpcResponse);
+  rpc ChangePassword (ChangePasswordGrpcRequest) returns (ChangePasswordGrpcResponse);
+  rpc SearchUsers (SearchUsersGrpcRequest) returns (SearchUsersGrpcResponse);
 }
 
 message LoginGrpcRequest {
@@ -343,4 +347,56 @@ message UpdateProfileMediaGrpcRequest {
 
 message UpdateProfileMediaGrpcResponse {
   bool success = 1;
+}
+
+message UpdateProfilePrivacyGrpcRequest {
+  bool is_searchable = 1;
+  bool show_contacts = 2;
+  bool show_last_seen = 3;
+}
+
+message UpdateProfilePrivacyGrpcResponse {
+  bool success = 1;
+}
+
+message ChangeUsernameGrpcRequest {
+  string new_username = 1;
+}
+
+message ChangeUsernameGrpcResponse {
+  bool success = 1;
+  string username = 2;
+}
+
+message ChangePasswordGrpcRequest {
+  string current_password = 1;
+  string new_password = 2;
+}
+
+message ChangePasswordGrpcResponse {
+  bool success = 1;
+  int32 revoked_other_sessions_count = 2;
+}
+
+message SearchUsersGrpcRequest {
+  string query = 1;
+  optional string cursor = 2;
+  optional int32 page_size = 3;
+}
+
+message SearchUserItemGrpcDto {
+  string user_id = 1;
+  string username = 2;
+  string first_name = 3;
+  string last_name = 4;
+  optional string avatar_asset_id = 5;
+  bool is_face_verified = 6;
+  bool is_national_id_verified = 7;
+  int32 current_level = 8;
+}
+
+message SearchUsersGrpcResponse {
+  repeated SearchUserItemGrpcDto items = 1;
+  optional string next_cursor = 2;
+  bool has_more = 3;
 }

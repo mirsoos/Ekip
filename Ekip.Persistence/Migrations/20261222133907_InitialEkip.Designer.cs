@@ -15,8 +15,8 @@ using Pgvector;
 namespace Ekip.Persistence.Migrations
 {
     [DbContext(typeof(EkipDbContext))]
-    [Migration("20261219091327_HardenUserRelationIndexesAndPairUniqueness")]
-    partial class HardenUserRelationIndexesAndPairUniqueness
+    [Migration("20261222133907_InitialEkip")]
+    partial class InitialEkip
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)

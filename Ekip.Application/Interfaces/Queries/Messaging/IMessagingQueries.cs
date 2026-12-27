@@ -17,4 +17,9 @@ public interface IMessagingQueries
         string? cursor,
         int pageSize,
         CancellationToken cancellationToken = default);
+
+    Task<(bool Exists, bool IsActiveParticipant, ConversationListItemDto? Conversation)> GetEkipConversationAsync(
+        Guid ekipId,
+        Guid viewerUserId,
+        CancellationToken cancellationToken = default);
 }

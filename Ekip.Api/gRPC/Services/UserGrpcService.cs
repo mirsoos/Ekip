@@ -1,5 +1,7 @@
 ﻿using Ekip.Api.Grpc.User;
 using Ekip.Application.DTOs.User;
+using Ekip.Application.Features.User.Commands.ChangePassword;
+using Ekip.Application.Features.User.Commands.ChangeUsername;
 using Ekip.Application.Features.User.Commands.CompleteOAuthRegistration;
 using Ekip.Application.Features.User.Commands.LinkOAuthProvider;
 using Ekip.Application.Features.User.Commands.LoginWithOAuth;
@@ -17,12 +19,14 @@ using Ekip.Application.Features.User.Commands.SetTwoFactorWithOtp;
 using Ekip.Application.Features.User.Commands.UnlinkOAuthProvider;
 using Ekip.Application.Features.User.Commands.UpdateProfileDetails;
 using Ekip.Application.Features.User.Commands.UpdateProfileMedia;
+using Ekip.Application.Features.User.Commands.UpdateProfilePrivacy;
 using Ekip.Application.Features.User.Commands.UpdateUserInterests;
 using Ekip.Application.Features.User.Commands.UpdateUserSocialLinks;
 using Ekip.Application.Features.User.Commands.VerifyRegisterOtp;
 using Ekip.Application.Features.User.Queries.GetLinkedOAuthProviders;
 using Ekip.Application.Features.User.Queries.GetUserActiveSessions;
 using Ekip.Application.Features.User.Queries.GetUserProfile;
+using Ekip.Application.Features.User.Queries.SearchUsers;
 using Ekip.Domain.Enums.User;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
@@ -682,6 +686,103 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
         result.EnsureSuccess();
 
         return new UpdateProfileMediaGrpcResponse { Success = true };
+    }
+
+    [Authorize]
+    public override async Task<UpdateProfilePrivacyGrpcResponse> UpdateProfilePrivacy(
+        UpdateProfilePrivacyGrpcRequest request,
+        ServerCallContext context)
+    {
+        var result = await sender.Send(
+            new UpdateProfilePrivacyCommand(
+                UserId: context.GetAuthenticatedUserId(),
+                IsSearchable: request.IsSearchable,
+                ShowContacts: request.ShowContacts,
+                ShowLastSeen: request.ShowLastSeen),
+            context.CancellationToken);
+
+        result.EnsureSuccess();
+        return new UpdateProfilePrivacyGrpcResponse { Success = true };
+    }
+
+    [Authorize]
+    public override async Task<ChangeUsernameGrpcResponse> ChangeUsername(
+        ChangeUsernameGrpcRequest request,
+        ServerCallContext context)
+    {
+        var result = await sender.Send(
+            new ChangeUsernameCommand(
+                UserId: context.GetAuthenticatedUserId(),
+                NewUsername: request.NewUsername),
+            context.CancellationToken);
+
+        var updatedUsername = result.GetValueOrThrowRpc();
+        return new ChangeUsernameGrpcResponse
+        {
+            Success = true,
+            Username = updatedUsername
+        };
+    }
+
+    [Authorize]
+    public override async Task<ChangePasswordGrpcResponse> ChangePassword(
+        ChangePasswordGrpcRequest request,
+        ServerCallContext context)
+    {
+        var result = await sender.Send(
+            new ChangePasswordCommand(
+                UserId: context.GetAuthenticatedUserId(),
+                CurrentSessionId: context.GetAuthenticatedSessionId(),
+                CurrentPassword: request.CurrentPassword,
+                NewPassword: request.NewPassword),
+            context.CancellationToken);
+
+        var dto = result.GetValueOrThrowRpc();
+        return new ChangePasswordGrpcResponse
+        {
+            Success = true,
+            RevokedOtherSessionsCount = dto.RevokedOtherSessionsCount
+        };
+    }
+
+    [Authorize]
+    public override async Task<SearchUsersGrpcResponse> SearchUsers(
+        SearchUsersGrpcRequest request,
+        ServerCallContext context)
+    {
+        var result = await sender.Send(
+            new SearchUsersQuery(
+                ViewerUserId: context.GetAuthenticatedUserId(),
+                Query: request.Query,
+                Cursor: request.HasCursor ? request.Cursor : null,
+                PageSize: request.HasPageSize ? request.PageSize : 20),
+            context.CancellationToken);
+
+        var paged = result.GetValueOrThrowRpc();
+        var response = new SearchUsersGrpcResponse { HasMore = paged.HasMore };
+        if (paged.NextCursor is not null)
+            response.NextCursor = paged.NextCursor;
+
+        foreach (var item in paged.Items)
+        {
+            var grpcItem = new SearchUserItemGrpcDto
+            {
+                UserId = item.UserId.ToString("D"),
+                Username = item.Username,
+                FirstName = item.FirstName,
+                LastName = item.LastName,
+                IsFaceVerified = item.IsFaceVerified,
+                IsNationalIdVerified = item.IsNationalIdVerified,
+                CurrentLevel = item.CurrentLevel
+            };
+
+            if (item.AvatarAssetId.HasValue)
+                grpcItem.AvatarAssetId = item.AvatarAssetId.Value.ToString("D");
+
+            response.Items.Add(grpcItem);
+        }
+
+        return response;
     }
 
     private static Guid? ParseOptionalGuid(bool hasValue, string? raw)

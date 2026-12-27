@@ -199,4 +199,12 @@ public static class UserErrors
     public static readonly Error TargetUserBlocked = Error.Forbidden(
         "USER.TARGET_USER_BLOCKED",
         "You cannot view this user's friends list because you have blocked this user.");
+
+    public static readonly Error PasswordNotSet = Error.Conflict(
+        "USER.PASSWORD_NOT_SET",
+        "No password is set for this account. Use OTP password reset to set one.");
+
+    public static readonly Error InvalidCurrentPassword = Error.Unauthorized(
+        "USER.INVALID_CURRENT_PASSWORD",
+        "The current password is incorrect.");
 }

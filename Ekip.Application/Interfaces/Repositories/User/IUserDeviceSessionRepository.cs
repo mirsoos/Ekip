@@ -27,4 +27,11 @@ public interface IUserDeviceSessionRepository
         CancellationToken cancellationToken = default);
 
     void Add(UserDeviceSession session);
+
+    Task<int> RevokeOtherActiveByUserIdAsync(
+        Guid userId,
+        Guid excludeSessionId,
+        SessionRevokeReason reason,
+        DateTime utcNow,
+        CancellationToken cancellationToken = default);
 }

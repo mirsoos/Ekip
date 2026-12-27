@@ -12,6 +12,7 @@ service EkipGrpc {
   rpc GetEkipDetails (GetEkipDetailsGrpcRequest) returns (EkipDetailsGrpcResponse);
   rpc GetEkipFeed (GetEkipFeedGrpcRequest) returns (GetEkipFeedGrpcResponse);
   rpc GetUserEkips (GetUserEkipsGrpcRequest) returns (GetUserEkipsGrpcResponse);
+  rpc GetEkipMembers (GetEkipMembersGrpcRequest) returns (GetEkipMembersGrpcResponse);
 }
 
 message CreateEkipGrpcRequest {
@@ -202,4 +203,34 @@ message GetUserEkipsGrpcResponse {
   repeated UserEkipItemGrpcDto items = 1;
   optional string next_cursor = 2;
   bool has_more = 3;
+}
+
+message GetEkipMembersGrpcRequest {
+  string ekip_id = 1;
+  optional string cursor = 2;
+  optional int32 page_size = 3;
+}
+
+message EkipMemberItemGrpcDto {
+  string membership_id = 1;
+  string user_id = 2;
+  string username = 3;
+  string first_name = 4;
+  string last_name = 5;
+  optional string avatar_asset_id = 6;
+  bool is_face_verified = 7;
+  bool is_national_id_verified = 8;
+  int32 role = 9;
+  int32 attendance_status = 10;
+  google.protobuf.Timestamp joined_at_utc = 11;
+}
+
+message GetEkipMembersGrpcResponse {
+  bool is_details_private = 1;
+  bool can_view_members = 2;
+  int32 approved_members_count = 3;
+  optional int32 max_members = 4;
+  repeated EkipMemberItemGrpcDto items = 5;
+  optional string next_cursor = 6;
+  bool has_more = 7;
 }

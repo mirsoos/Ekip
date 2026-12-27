@@ -276,4 +276,80 @@ internal sealed class MessagingQueries(ISqlConnectionFactory connectionFactory) 
         public bool IsPinned { get; init; }
         public DateTime CreatedAtUtc { get; init; }
     }
+    private const string GetEkipConversationSql = """
+        SELECT
+            c.id AS Id,
+            c.conversation_type AS ConversationType,
+            c.ekip_id AS EkipId,
+            e.title AS DisplayName,
+            e.media_asset_ids[1] AS AvatarAssetId,
+            c.last_message_preview AS LastMessagePreview,
+            c.last_message_at_utc AS LastMessageAtUtc,
+            COALESCE(c.last_message_at_utc, c.created_at_utc) AS LastActivityAtUtc,
+            COALESCE(cp.unread_count, 0) AS UnreadCount,
+            COALESCE(cp.is_muted, FALSE) AS IsMuted,
+            (cp.id IS NOT NULL AND cp.is_active = TRUE) AS IsActiveParticipant
+        FROM conversation c
+        INNER JOIN ekip e ON e.id = c.ekip_id
+        LEFT JOIN conversation_participant cp
+            ON cp.conversation_id = c.id
+           AND cp.user_id = @ViewerUserId
+        WHERE c.conversation_type = @GroupConversationType
+          AND c.ekip_id = @EkipId
+          AND c.is_deleted = FALSE
+        LIMIT 1;
+        """;
+
+    public async Task<(bool Exists, bool IsActiveParticipant, ConversationListItemDto? Conversation)> GetEkipConversationAsync(
+        Guid ekipId,
+        Guid viewerUserId,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
+
+        var row = await connection.QuerySingleOrDefaultAsync<EkipConversationRow>(new CommandDefinition(
+            GetEkipConversationSql,
+            new
+            {
+                EkipId = ekipId,
+                ViewerUserId = viewerUserId,
+                GroupConversationType = (int)ConversationType.Group
+            },
+            cancellationToken: cancellationToken));
+
+        if (row is null)
+            return (false, false, null);
+
+        if (!row.IsActiveParticipant)
+            return (true, false, null);
+
+        var dto = new ConversationListItemDto(
+            row.Id,
+            (ConversationType)row.ConversationType,
+            row.EkipId,
+            row.DisplayName ?? "Ekip Chat",
+            row.AvatarAssetId,
+            row.LastMessagePreview,
+            row.LastMessageAtUtc,
+            DateTime.SpecifyKind(row.LastActivityAtUtc, DateTimeKind.Utc),
+            row.UnreadCount,
+            row.IsMuted);
+
+        return (true, true, dto);
+    }
+
+    private sealed class EkipConversationRow
+    {
+        public Guid Id { get; init; }
+        public int ConversationType { get; init; }
+        public Guid? EkipId { get; init; }
+        public string? DisplayName { get; init; }
+        public Guid? AvatarAssetId { get; init; }
+        public string? LastMessagePreview { get; init; }
+        public DateTime? LastMessageAtUtc { get; init; }
+        public DateTime LastActivityAtUtc { get; init; }
+        public int UnreadCount { get; init; }
+        public bool IsMuted { get; init; }
+        public bool IsActiveParticipant { get; init; }
+    }
 }

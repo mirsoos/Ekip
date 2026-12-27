@@ -3,6 +3,7 @@ using Ekip.Application.Features.Ekip.Commands.CheckInEkipMember;
 using Ekip.Application.Features.Ekip.Commands.CreateEkip;
 using Ekip.Application.Features.Ekip.Queries.GetEkipDetails;
 using Ekip.Application.Features.Ekip.Queries.GetEkipFeed;
+using Ekip.Application.Features.Ekip.Queries.GetEkipMembers;
 using Ekip.Application.Features.Ekip.Queries.GetUserEkips;
 using Ekip.Domain.Enums.Ekip;
 using Google.Protobuf.WellKnownTypes;
@@ -383,6 +384,64 @@ public sealed class EkipGrpcService(ISender sender) : EkipGrpc.EkipGrpcBase
                 grpcItem.CoverMediaAssetId = item.CoverMediaAssetId.Value.ToString("D");
 
             grpcItem.Tags.AddRange(item.Tags);
+            response.Items.Add(grpcItem);
+        }
+
+        return response;
+    }
+    [Authorize]
+    public override async Task<GetEkipMembersGrpcResponse> GetEkipMembers(
+        GetEkipMembersGrpcRequest request,
+        ServerCallContext context)
+    {
+        var viewerUserId = context.GetAuthenticatedUserId();
+        var ekipId = Guid.TryParse(request.EkipId, out var parsedEkipId)
+            ? parsedEkipId
+            : Guid.Empty;
+
+        var result = await sender.Send(
+            new GetEkipMembersQuery(
+                EkipId: ekipId,
+                ViewerUserId: viewerUserId,
+                Cursor: request.HasCursor ? request.Cursor : null,
+                PageSize: request.HasPageSize ? request.PageSize : 20),
+            context.CancellationToken);
+
+        var dto = result.GetValueOrThrowRpc();
+
+        var response = new GetEkipMembersGrpcResponse
+        {
+            IsDetailsPrivate = dto.IsDetailsPrivate,
+            CanViewMembers = dto.CanViewMembers,
+            ApprovedMembersCount = dto.ApprovedMembersCount,
+            HasMore = dto.Members.HasMore
+        };
+
+        if (dto.MaxMembers.HasValue)
+            response.MaxMembers = dto.MaxMembers.Value;
+
+        if (dto.Members.NextCursor is not null)
+            response.NextCursor = dto.Members.NextCursor;
+
+        foreach (var member in dto.Members.Items)
+        {
+            var grpcItem = new EkipMemberItemGrpcDto
+            {
+                MembershipId = member.MembershipId.ToString("D"),
+                UserId = member.UserId.ToString("D"),
+                Username = member.Username,
+                FirstName = member.FirstName,
+                LastName = member.LastName,
+                IsFaceVerified = member.IsFaceVerified,
+                IsNationalIdVerified = member.IsNationalIdVerified,
+                Role = (int)member.Role,
+                AttendanceStatus = (int)member.AttendanceStatus,
+                JoinedAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(member.JoinedAtUtc, DateTimeKind.Utc))
+            };
+
+            if (member.AvatarAssetId.HasValue)
+                grpcItem.AvatarAssetId = member.AvatarAssetId.Value.ToString("D");
+
             response.Items.Add(grpcItem);
         }
 
