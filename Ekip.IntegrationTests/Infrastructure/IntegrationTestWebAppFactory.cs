@@ -1,43 +1,57 @@
-﻿using Ekip.Persistence.Context;
+using Ekip.Persistence.Context;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using RabbitMQ.Client;
-using StackExchange.Redis;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using MassTransit;
+using Npgsql;
 using Xunit;
 
 namespace Ekip.IntegrationTests.Infrastructure;
 
-public sealed class IntegrationTestWebAppFactory : WebApplicationFactory<Program>, IAsyncLifetime
+public class IntegrationTestWebAppFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private static readonly string TestDbConnectionString =
-        Environment.GetEnvironmentVariable("EKIP_TEST_TESTDB") ??
-        "Host=localhost;Port=5432;Database=ekip_integration_tests;Username=postgres;Password=EkipDevPass123!;Include Error Detail=true;";
-
-    private static readonly string RedisConnectionString =
-        Environment.GetEnvironmentVariable("EKIP_TEST_REDIS") ??
-        "localhost:6379,password=EkipDevPass123!";
-
-    private static readonly string RabbitMqConnectionString =
-        Environment.GetEnvironmentVariable("EKIP_TEST_RABBITMQ") ??
-        "amqp://ekip:EkipDevPass123!@localhost:5672";
+    private readonly IntegrationTestTargets targets;
+    private bool started;
 
     public IntegrationTestWebAppFactory()
     {
+        targets = IntegrationTestTargets.FromEnvironment();
+        targets.AcquireLeases();
         Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Testing");
-        Environment.SetEnvironmentVariable("ConnectionStrings__EkipDatabase", TestDbConnectionString);
-        Environment.SetEnvironmentVariable("ConnectionStrings__redis", RedisConnectionString);
-        Environment.SetEnvironmentVariable("ConnectionStrings__rabbitmq", RabbitMqConnectionString);
+        Environment.SetEnvironmentVariable("ConnectionStrings__EkipDatabase", targets.Postgres);
+        Environment.SetEnvironmentVariable("ConnectionStrings__redis", targets.Redis);
+        Environment.SetEnvironmentVariable("ConnectionStrings__rabbitmq", targets.RabbitMq);
+        Environment.SetEnvironmentVariable("ObjectStorage__ServiceUrl", targets.Storage);
+        Environment.SetEnvironmentVariable("ObjectStorage__PublicServiceUrl", targets.Storage);
+        Environment.SetEnvironmentVariable("ObjectStorage__PublicCdnBaseUrl", "");
+        Environment.SetEnvironmentVariable("ObjectStorage__AccessKey", targets.StorageAccessKey);
+        Environment.SetEnvironmentVariable("ObjectStorage__SecretKey", targets.StorageSecretKey);
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        builder.ConfigureServices(services =>
+        {
+            services.Configure<MassTransitHostOptions>(o =>
+            {
+                o.WaitUntilStarted = true;
+                o.StopTimeout = TimeSpan.FromSeconds(30);
+            });
+            services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(45));
+        });
         builder.ConfigureAppConfiguration((_, config) =>
         {
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
+                ["ObjectStorage:ServiceUrl"] = targets.Storage,
+                ["ObjectStorage:PublicServiceUrl"] = targets.Storage,
+                ["ObjectStorage:PublicCdnBaseUrl"] = "",
+                ["ObjectStorage:AccessKey"] = targets.StorageAccessKey,
+                ["ObjectStorage:SecretKey"] = targets.StorageSecretKey,
                 ["RateLimiting:Policies:read-default:Limit"] = "10000",
                 ["RateLimiting:Policies:read-default:Burst"] = "5000",
                 ["RateLimiting:Policies:write-default:Limit"] = "10000",
@@ -58,84 +72,45 @@ public sealed class IntegrationTestWebAppFactory : WebApplicationFactory<Program
 
     public async ValueTask InitializeAsync()
     {
-        await InitializeDatabaseAsync();
-
-        await ResetRabbitMqQueuesAsync();
-
-        await ResetRedisDatabaseAsync();
-
-        _ = Services;
-    }
-
-    private static async Task InitializeDatabaseAsync()
-    {
         var optionsBuilder = new DbContextOptionsBuilder<EkipDbContext>();
-        optionsBuilder.UseNpgsql(TestDbConnectionString, npgsqlOptions =>
+        optionsBuilder.UseNpgsql(targets.Postgres, options =>
         {
-            npgsqlOptions.UseVector();
-            npgsqlOptions.UseNetTopologySuite();
+            options.UseVector();
+            options.UseNetTopologySuite();
         });
         optionsBuilder.UseSnakeCaseNamingConvention();
-
         await using var dbContext = new EkipDbContext(optionsBuilder.Options);
-        await dbContext.Database.EnsureDeletedAsync();
+        // The runner provides fresh containers. Never delete or reset a target here.
         await dbContext.Database.MigrateAsync();
+        _ = Services;
+        started = true;
     }
 
-    private static async Task ResetRabbitMqQueuesAsync()
+    public override async ValueTask DisposeAsync()
     {
         try
         {
-            var factory = new ConnectionFactory { Uri = new Uri(RabbitMqConnectionString) };
-            await using var connection = await factory.CreateConnectionAsync();
-
-            await TryPurgeQueueAsync(connection, "user-registered");
-            await TryPurgeQueueAsync(connection, "user-registered_error");
-
-            await TryPurgeQueueAsync(connection, "media-uploaded-nsfw-scan");
-            await TryPurgeQueueAsync(connection, "media-uploaded-nsfw-scan_error");
-            await TryPurgeQueueAsync(connection, "media-moderation-completed");
-            await TryPurgeQueueAsync(connection, "media-moderation-completed_error");
-        }
-        catch
-        {
-        }
-    }
-
-    private static async Task TryPurgeQueueAsync(IConnection connection, string queueName)
-    {
-        try
-        {
-            await using var channel = await connection.CreateChannelAsync();
-            await channel.QueuePurgeAsync(queueName);
-        }
-        catch
-        {
-        }
-    }
-
-    private static async Task ResetRedisDatabaseAsync()
-    {
-        try
-        {
-            var options = ConfigurationOptions.Parse(RedisConnectionString);
-            options.AllowAdmin = true;
-
-            await using var redis = await ConnectionMultiplexer.ConnectAsync(options);
-            var endpoint = redis.GetEndPoints().FirstOrDefault();
-            if (endpoint is not null)
+            if (started)
             {
-                var server = redis.GetServer(endpoint);
-                await server.FlushDatabaseAsync();
+                started = false;
+                // Keep the bus, delivery service and logging providers alive until
+                // transactional work has committed. Stop the bus only via its host.
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+                await using var connection = new NpgsqlConnection(targets.Postgres);
+                await connection.OpenAsync(timeout.Token);
+                await using var pending = new NpgsqlCommand("""
+                    SELECT EXISTS (SELECT FROM outbox_message)
+                        OR EXISTS (SELECT FROM outbox_state)
+                        OR EXISTS (SELECT FROM inbox_state WHERE delivered IS NULL)
+                    """, connection);
+                while ((bool)(await pending.ExecuteScalarAsync(timeout.Token))!)
+                    await Task.Delay(50, timeout.Token);
             }
         }
-        catch
+        finally
         {
+            try { await base.DisposeAsync(); }
+            finally { targets.Dispose(); }
         }
-    }
-
-    public new async ValueTask DisposeAsync()
-    {
-        await base.DisposeAsync();
     }
 }

@@ -1,11 +1,11 @@
-﻿using Ekip.Application.Helpers;
+using Ekip.Application.Helpers;
 using Ekip.Application.Interfaces;
 using Ekip.Application.Interfaces.Queries.AI;
 using Ekip.Application.Interfaces.Repositories.AI;
 using Ekip.Domain.Entities.AI;
 using Ekip.Domain.Events.User;
 using MassTransit;
-using Microsoft.Extensions.Logging;
+using Ekip.Domain.Errors.AI;
 
 namespace Ekip.Application.Consumers.AI;
 
@@ -14,8 +14,7 @@ public sealed class UserProfileUpdatedSemanticVectorConsumer(
     IAiQueries aiQueries,
     IEmbeddingService embeddingService,
     IUnitOfWork unitOfWork,
-    TimeProvider timeProvider,
-    ILogger<UserProfileUpdatedSemanticVectorConsumer> logger) : IConsumer<UserProfileUpdatedDomainEvent>
+    TimeProvider timeProvider) : IConsumer<UserProfileUpdatedDomainEvent>
 {
     public async Task Consume(ConsumeContext<UserProfileUpdatedDomainEvent> context)
     {
@@ -28,74 +27,51 @@ public sealed class UserProfileUpdatedSemanticVectorConsumer(
 
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;
         var existing = await userIdentityVectorRepository.GetForUpdateAsync(message.UserId, ct);
-        var hasChanges = false;
+        var document = EmbeddingTextBuilder.BuildUserIdentityDocument(
+            snapshot.Bio, snapshot.Interests, existing?.AiPersonaSummary);
+
+        // Fetch and validate the replacement before changing tracked metadata.
+        if (!string.IsNullOrWhiteSpace(document))
+        {
+            var embedding = await embeddingService.GenerateEmbeddingAsync(document, ct);
+            if (embedding.IsFailure)
+            {
+                if (embedding.Error == AiErrors.ProviderUnavailable)
+                    throw new EmbeddingUnavailableException(message.UserId);
+                throw new InvalidOperationException(embedding.Error.Code);
+            }
+
+            if (existing is null)
+            {
+                var created = UserIdentityVector.Create(
+                    message.UserId, embedding.Value.Vector, snapshot.UserGender,
+                    snapshot.BirthYear, utcNow, snapshot.CityId,
+                    currentLevel: snapshot.CurrentLevel, totalHonor: snapshot.TotalHonor);
+                if (created.IsFailure)
+                    throw new InvalidOperationException(created.Error.Code);
+
+                userIdentityVectorRepository.Add(created.Value);
+            }
+            else
+            {
+                var updated = existing.UpdateVector(embedding.Value.Vector, existing.AiPersonaSummary);
+                if (updated.IsFailure)
+                    throw new InvalidOperationException(updated.Error.Code);
+            }
+        }
+        else if (existing is null)
+            return;
 
         if (existing is not null)
         {
-            var syncResult = existing.SyncProfileMetadata(
-                snapshot.CityId,
-                snapshot.UserGender,
-                snapshot.BirthYear,
-                utcNow);
-
-            if (syncResult.IsSuccess)
-                hasChanges = true;
-            else
-                logger.LogWarning(
-                    "Failed to sync profile metadata on UserIdentityVector for user '{UserId}' ({ErrorCode}).",
-                    message.UserId,
-                    syncResult.Error.Code);
+            var sync = existing.SyncProfileMetadata(snapshot.CityId, snapshot.UserGender, snapshot.BirthYear, utcNow);
+            if (sync.IsFailure)
+                throw new InvalidOperationException(sync.Error.Code);
         }
 
-        var document = EmbeddingTextBuilder.BuildUserIdentityDocument(
-            snapshot.Bio,
-            snapshot.Interests,
-            existing?.AiPersonaSummary);
-
-        if (!string.IsNullOrWhiteSpace(document))
-        {
-            var embeddingResult = await embeddingService.GenerateEmbeddingAsync(document, ct);
-            if (embeddingResult.IsSuccess)
-            {
-                if (existing is not null)
-                {
-                    var updateResult = existing.UpdateVector(
-                        embeddingResult.Value.Vector,
-                        existing.AiPersonaSummary);
-
-                    if (updateResult.IsSuccess)
-                        hasChanges = true;
-                }
-                else
-                {
-                    var createResult = UserIdentityVector.Create(
-                        userId: message.UserId,
-                        personalityVector: embeddingResult.Value.Vector,
-                        gender: snapshot.UserGender,
-                        birthYear: snapshot.BirthYear,
-                        utcNow: utcNow,
-                        cityId: snapshot.CityId,
-                        aiPersonaSummary: null,
-                        currentLevel: snapshot.CurrentLevel,
-                        totalHonor: snapshot.TotalHonor);
-
-                    if (createResult.IsSuccess)
-                    {
-                        userIdentityVectorRepository.Add(createResult.Value);
-                        hasChanges = true;
-                    }
-                }
-            }
-            else
-            {
-                logger.LogWarning(
-                    "Failed to refresh identity embedding for user '{UserId}' ({ErrorCode}).",
-                    message.UserId,
-                    embeddingResult.Error.Code);
-            }
-        }
-
-        if (hasChanges)
-            await unitOfWork.SaveChangesAsync(ct);
+        await unitOfWork.SaveChangesAsync(ct);
     }
 }
+
+public sealed class EmbeddingUnavailableException(Guid userId)
+    : Exception($"Identity embedding provider unavailable for user {userId}.");

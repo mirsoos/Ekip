@@ -1,4 +1,4 @@
-﻿using Ekip.Api.Grpc.Gamification;
+using Ekip.Api.Grpc.Gamification;
 using Ekip.Api.Grpc.User;
 using Ekip.Application.Interfaces;
 using Ekip.Application.Interfaces.Repositories.Gamification;
@@ -126,73 +126,109 @@ public sealed class GamificationTests(IntegrationTestWebAppFactory factory)
         var userId = await RegisterTestUserAsync(userClient, "gam_concur");
 
         const int concurrentTasksCount = 8;
-        var tasks = Enumerable.Range(1, concurrentTasksCount).Select(async i =>
-        {
-            const int maxRetries = 10;
-            for (var attempt = 1; attempt <= maxRetries; attempt++)
-            {
-                try
-                {
-                    using var scope = Factory.Services.CreateScope();
-                    var repo = scope.ServiceProvider.GetRequiredService<IGamificationRepository>();
-                    var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
-
-                    await uow.ExecuteInTransactionAsync(async ct =>
-                    {
-                        var summary = await repo.GetSummaryForUpdateAsync(userId, ct);
-                        Assert.NotNull(summary);
-
-                        var applyResult = summary.ApplyReputationEvent(
-                            ReputationEventType.EkipCreated,
-                            xpDelta: 25,
-                            honorDelta: 2,
-                            utcNow: DateTime.UtcNow);
-
-                        Assert.True(applyResult.IsSuccess);
-
-                        var ledger = ReputationLedger.Create(
-                            userId: userId,
-                            eventType: ReputationEventType.EkipCreated,
-                            xpDelta: 25,
-                            xpBalanceAfter: summary.TotalXp,
-                            honorDelta: 2,
-                            honorBalanceAfter: summary.TotalHonor,
-                            idempotencyKey: Guid.CreateVersion7(),
-                            actorId: userId,
-                            description: $"Concurrent Ekip created #{i}").Value;
-
-                        repo.AddLedgerEntry(ledger);
-                        await uow.SaveChangesAsync(ct);
-                    });
-
-                    return;
-                }
-                catch (DbUpdateConcurrencyException) when (attempt < maxRetries)
-                {
-                    await Task.Delay(Random.Shared.Next(15, 60));
-                }
-            }
-        });
-
-        await Task.WhenAll(tasks);
-
+        Guid missionId;
+        Guid badgeId;
         using (var scope = Factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
-            var finalSummary = await db.Set<UserGamificationSummary>()
-                .AsNoTracking()
-                .FirstAsync(s => s.UserId == userId);
+            var mission = Mission.Create($"concurrency_{Guid.NewGuid():N}", "Concurrency", "Verify every event is processed",
+                MissionRecurrence.OneTime, ReputationEventType.EkipCreated, concurrentTasksCount, 1, 0).Value;
+            missionId = mission.Id;
+            var badge = Badge.Create($"badge_{Guid.NewGuid():N}", "Concurrency", "Award once", "test",
+                BadgeConditionType.ReputationEventCount, ReputationEventType.EkipCreated, 1).Value;
+            badgeId = badge.Id;
+            db.Add(badge);
+            db.Missions.Add(mission);
+            await db.SaveChangesAsync();
+        }
+        try
+        {
+            var tasks = Enumerable.Range(1, concurrentTasksCount).Select(async i =>
+            {
+                const int maxRetries = 10;
+                for (var attempt = 1; attempt <= maxRetries; attempt++)
+                {
+                    try
+                    {
+                        using var scope = Factory.Services.CreateScope();
+                        var repo = scope.ServiceProvider.GetRequiredService<IGamificationRepository>();
+                        var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
 
-            var expectedTotalXp = concurrentTasksCount * 25;
-            var expectedTotalHonor = concurrentTasksCount * 2;
+                        await uow.ExecuteInTransactionAsync(async ct =>
+                        {
+                            var summary = await repo.GetSummaryForUpdateAsync(userId, ct);
+                            Assert.NotNull(summary);
 
-            Assert.Equal(expectedTotalXp, finalSummary.TotalXp);
-            Assert.Equal(expectedTotalHonor, finalSummary.TotalHonor);
-            Assert.Equal(ReputationPolicy.CalculateLevel(expectedTotalXp), finalSummary.CurrentLevel);
+                            var applyResult = summary.ApplyReputationEvent(
+                                ReputationEventType.EkipCreated,
+                                xpDelta: 25,
+                                honorDelta: 2,
+                                utcNow: DateTime.UtcNow);
 
-            var counter = Assert.Single(finalSummary.AggregatedCounters);
-            Assert.Equal(ReputationEventType.EkipCreated, counter.EventType);
-            Assert.Equal(concurrentTasksCount, counter.Count);
+                            Assert.True(applyResult.IsSuccess);
+
+                            var ledger = ReputationLedger.Create(
+                                userId: userId,
+                                eventType: ReputationEventType.EkipCreated,
+                                xpDelta: 25,
+                                xpBalanceAfter: summary.TotalXp,
+                                honorDelta: 2,
+                                honorBalanceAfter: summary.TotalHonor,
+                                idempotencyKey: Guid.CreateVersion7(),
+                                actorId: userId,
+                                description: $"Concurrent Ekip created #{i}").Value;
+
+                            repo.AddLedgerEntry(ledger);
+                            await uow.SaveChangesAsync(ct);
+                        });
+
+                        return;
+                    }
+                    catch (DbUpdateConcurrencyException) when (attempt < maxRetries)
+                    {
+                        await Task.Delay(Random.Shared.Next(15, 60));
+                    }
+                }
+            });
+
+            await Task.WhenAll(tasks);
+
+            var allProcessed = await WaitUntilAsync(async () =>
+            {
+                using var scope = Factory.Services.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+                return await db.UserMissionProgresses.AsNoTracking().AnyAsync(p =>
+                    p.UserId == userId && p.MissionId == missionId && p.CurrentCount == concurrentTasksCount && p.IsCompleted);
+            }, TimeSpan.FromSeconds(20));
+            Assert.True(allProcessed, "Not all reputation messages committed their mission progress.");
+
+            using (var scope = Factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+                var finalSummary = await db.Set<UserGamificationSummary>()
+                    .AsNoTracking()
+                    .FirstAsync(s => s.UserId == userId);
+
+                var expectedTotalXp = concurrentTasksCount * 25;
+                Assert.Equal(1, await db.Set<UserBadge>().CountAsync(b => b.UserId == userId && b.BadgeId == badgeId));
+                var expectedTotalHonor = concurrentTasksCount * 2;
+
+                Assert.Equal(expectedTotalXp, finalSummary.TotalXp);
+                Assert.Equal(expectedTotalHonor, finalSummary.TotalHonor);
+                Assert.Equal(ReputationPolicy.CalculateLevel(expectedTotalXp), finalSummary.CurrentLevel);
+
+                var counter = Assert.Single(finalSummary.AggregatedCounters);
+                Assert.Equal(ReputationEventType.EkipCreated, counter.EventType);
+                Assert.Equal(concurrentTasksCount, counter.Count);
+            }
+        }
+        finally
+        {
+            using var scope = Factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
+            await db.Missions.Where(m => m.Id == missionId).ExecuteDeleteAsync();
+            await db.Set<UserBadge>().Where(b => b.BadgeId == badgeId).ExecuteDeleteAsync();
+            await db.Set<Badge>().Where(b => b.Id == badgeId).ExecuteDeleteAsync();
         }
     }
 

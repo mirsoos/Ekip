@@ -1,11 +1,14 @@
 ﻿using Ekip.Application.Contracts;
 using Ekip.Application.DTOs.User;
 using Ekip.Domain.Enums.User;
+using Ekip.Domain.ValueObjects.User;
 
 namespace Ekip.Application.Interfaces.Queries.User;
 
 public interface IUserQueries
 {
+    Task<bool> IsUsernameTakenAsync(Username username, CancellationToken cancellationToken = default);
+    Task<UserAccountQueryDto?> GetAccountQueryByIdAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<UserProfileDto?> GetProfileByIdAsync(
         Guid userId,
         CancellationToken cancellationToken = default);
@@ -44,3 +47,9 @@ public interface IUserQueries
         Guid userId,
         CancellationToken cancellationToken = default);
 }
+
+public sealed record UserAccountQueryDto(
+    string? Email,
+    string? PhoneNumber,
+    bool HasCompletedTour,
+    bool TwoFactorEnabled);

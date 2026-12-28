@@ -23,6 +23,8 @@ public sealed class ApiRulesTests : ArchitectureTestBase
         "UserGrpcService.VerifyRegisterOtp",
         "UserGrpcService.LoginWithOtp",
         "UserGrpcService.ResetPasswordWithOtp",
+        "UserGrpcService.CompleteTwoFactorLogin",
+        "UserGrpcService.CheckUsernameAvailability",
 
         // EkipGrpcService (public reads with optional JWT)
         "EkipGrpcService.GetEkipDetails",

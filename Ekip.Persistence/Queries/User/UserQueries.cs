@@ -5,6 +5,7 @@ using Ekip.Application.DTOs.User;
 using Ekip.Application.Helpers;
 using Ekip.Application.Interfaces;
 using Ekip.Application.Interfaces.Queries.User;
+using Ekip.Domain.ValueObjects.User;
 using Ekip.Domain.Enums.User;
 using Ekip.Domain.Policies;
 
@@ -18,6 +19,26 @@ internal sealed class UserQueries(ISqlConnectionFactory connectionFactory) : IUs
     {
         PropertyNameCaseInsensitive = true
     };
+
+    public async Task<bool> IsUsernameTakenAsync(Username username, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
+        return await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+            "SELECT EXISTS (SELECT 1 FROM user_account WHERE username = @Username)",
+            new { Username = username.Value }, cancellationToken: cancellationToken));
+    }
+
+    public async Task<UserAccountQueryDto?> GetAccountQueryByIdAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        const string sql = """
+            SELECT email AS Email, phone_number AS PhoneNumber,
+                   has_completed_tour AS HasCompletedTour, two_factor_enabled AS TwoFactorEnabled
+            FROM user_account WHERE id = @UserId
+            """;
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
+        return await connection.QuerySingleOrDefaultAsync<UserAccountQueryDto>(
+            new CommandDefinition(sql, new { UserId = userId }, cancellationToken: cancellationToken));
+    }
 
     private const string GetProfileByIdSql = """
         SELECT

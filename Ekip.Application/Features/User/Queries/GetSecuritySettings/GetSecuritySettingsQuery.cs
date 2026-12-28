@@ -1,5 +1,5 @@
 using Ekip.Application.Contracts;
-using Ekip.Application.Interfaces.Repositories.User;
+using Ekip.Application.Interfaces.Queries.User;
 using Ekip.Domain.Results;
 using Ekip.Domain.Errors.User;
 
@@ -9,12 +9,12 @@ public sealed record SecuritySettingsDto(bool TwoFactorEnabled, bool HasEmail, b
 
 public sealed record GetSecuritySettingsQuery(Guid UserId) : IQuery<SecuritySettingsDto>;
 
-internal sealed class GetSecuritySettingsQueryHandler(IUserRepository users)
+internal sealed class GetSecuritySettingsQueryHandler(IUserQueries users)
     : IQueryHandler<GetSecuritySettingsQuery, SecuritySettingsDto>
 {
     public async Task<Result<SecuritySettingsDto>> Handle(GetSecuritySettingsQuery request, CancellationToken ct)
     {
-        var account = await users.GetAccountByIdAsync(request.UserId, ct);
+        var account = await users.GetAccountQueryByIdAsync(request.UserId, ct);
         if (account is null) return UserErrors.UserNotFound;
         return new SecuritySettingsDto(account.TwoFactorEnabled, account.Email is not null, account.PhoneNumber is not null);
     }

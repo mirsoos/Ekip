@@ -25,7 +25,18 @@ internal sealed class UnitOfWork(
             }
         }
 
-        var affectedRows = await dbContext.SaveChangesAsync(cancellationToken);
+        int affectedRows;
+        try
+        {
+            affectedRows = await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException) when (dbContext.Database.CurrentTransaction is not null)
+        {
+            // A retry must reload the aggregate. Pending inserts must never be
+            // flushed by the inbox save at the start of the next attempt.
+            dbContext.ChangeTracker.Clear();
+            throw;
+        }
 
         dbContext.ClearDomainEvents();
 

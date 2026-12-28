@@ -230,36 +230,26 @@ public sealed class EkipFeedAndDetailsTests(IntegrationTestWebAppFactory factory
         var outerRadiusId = await CreateEkipHelperAsync(ekipClient, host2Token, shirazCityId, "Outer 2.8km Meetup", EkipCategory.Entertainment, 29.6170, 52.5837, false, 4);
         var far15KmId = await CreateEkipHelperAsync(ekipClient, host3Token, shirazCityId, "Far 15km Meetup", EkipCategory.Entertainment, 29.7270, 52.5837, false, 5);
 
+        var approvedIds = new[] { expiredId, nearPrivateId, midEducationId, outerRadiusId, far15KmId };
         var moderated = await WaitUntilAsync(async () =>
         {
             using var scope = Factory.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
-            var pendingCount = await db.Set<EkipEntity>()
-                .CountAsync(e =>
-                    (e.Id == unmoderatedId || e.Id == rejectedId) &&
-                    e.ModerationStatus == EkipModerationStatus.PendingByAI);
-            return pendingCount == 0;
+            var statuses = await db.Set<EkipEntity>().AsNoTracking()
+                .Where(e => approvedIds.Contains(e.Id) || e.Id == unmoderatedId || e.Id == rejectedId)
+                .Select(e => new { e.Id, e.ModerationStatus })
+                .ToListAsync();
+            return statuses.Count == 7 &&
+                statuses.Count(e => approvedIds.Contains(e.Id) && e.ModerationStatus == EkipModerationStatus.Approved) == approvedIds.Length &&
+                statuses.Any(e => e.Id == unmoderatedId && e.ModerationStatus == EkipModerationStatus.EscalatedToAdmin) &&
+                statuses.Any(e => e.Id == rejectedId && e.ModerationStatus == EkipModerationStatus.Rejected);
         }, TimeSpan.FromSeconds(15));
-        Assert.True(moderated, "Timed out waiting for EkipTextModerationConsumer.");
+        Assert.True(moderated, "Timed out waiting for all expected EkipTextModerationConsumer outcomes.");
 
         var nowUtc = DateTime.UtcNow;
         using (var scope = Factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
-            var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
-
-            var ekipsToApprove = await db.Set<EkipEntity>()
-                .Where(e => e.Id == expiredId || e.Id == nearPrivateId || e.Id == midEducationId || e.Id == outerRadiusId || e.Id == far15KmId)
-                .ToListAsync();
-
-            foreach (var e in ekipsToApprove)
-                Assert.True(e.ApproveModeration(nowUtc).IsSuccess);
-
-            var rejectedEkip = await db.Set<EkipEntity>().SingleAsync(e => e.Id == rejectedId);
-            Assert.True(rejectedEkip.RejectModeration("Spam content", nowUtc).IsSuccess);
-
-            await uow.SaveChangesAsync();
-
             await db.Database.ExecuteSqlInterpolatedAsync(
                 $"UPDATE ekip SET join_deadline_utc = {nowUtc.AddMinutes(-5)} WHERE id = {expiredId}");
         }

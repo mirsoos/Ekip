@@ -150,8 +150,17 @@ public static class DependencyInjection
                 o.UseBusOutbox();
             });
 
-            x.AddConfigureEndpointsCallback((context, _, cfg) =>
+            x.AddConfigureEndpointsCallback((context, name, cfg) =>
             {
+                // Partition before the inbox transaction takes its snapshot. Other
+                // replicas are still protected by the unique keys and transaction retry.
+                if (name == "user-profile-updated-semantic-vector")
+                    cfg.UsePartitioner<Ekip.Domain.Events.User.UserProfileUpdatedDomainEvent>(
+                        cfg.CreatePartitioner(32), c => c.Message.UserId);
+                if (name == "reputation-event-applied-progress")
+                    cfg.UsePartitioner<Ekip.Domain.Events.Gamification.ReputationEventAppliedDomainEvent>(
+                        cfg.CreatePartitioner(32), c => c.Message.UserId);
+
                 cfg.UseMessageRetry(r =>
                 {
                     r.Exponential(
@@ -165,8 +174,14 @@ public static class DependencyInjection
                     r.Handle<PostgresException>(ex => ex.IsTransient);
 
                     r.Handle<DbUpdateConcurrencyException>();
+                    r.Handle<DbUpdateException>(e => e.InnerException is PostgresException pg &&
+                        (pg.IsTransient || (pg.SqlState == PostgresErrorCodes.UniqueViolation &&
+                            pg.ConstraintName is "pk_user_identity_vector"
+                                or "ix_user_badge_user_id_badge_id"
+                                or "ix_user_mission_progress_user_id_mission_id_period_key")));
 
                     r.Handle<TimeoutException>();
+                    r.Handle<Ekip.Application.Consumers.AI.EmbeddingUnavailableException>();
 
                     r.Ignore<ArgumentException>();
                     r.Ignore<InvalidOperationException>();

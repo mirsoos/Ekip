@@ -62,15 +62,13 @@ public sealed class BookmarkAndTrendTests(IntegrationTestWebAppFactory factory)
         var resp = await ekipClient.CreateEkipAsync(req, headers: AuthHeaders(creatorToken));
 
         var ekipGuid = Guid.Parse(resp.EkipId);
-        using (var scope = Factory.Services.CreateScope())
+        var approved = await WaitUntilAsync(async () =>
         {
+            using var scope = Factory.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
-            var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
-
-            var ekip = await db.Ekips.SingleAsync(e => e.Id == ekipGuid);
-            Assert.True(ekip.ApproveModeration(DateTime.UtcNow).IsSuccess);
-            await uow.SaveChangesAsync();
-        }
+            return await db.Ekips.AsNoTracking().AnyAsync(e => e.Id == ekipGuid && e.ModerationStatus == EkipModerationStatus.Approved);
+        }, TimeSpan.FromSeconds(15));
+        Assert.True(approved, $"Timed out waiting for moderation approval of Ekip {ekipGuid}.");
 
         return resp.EkipId;
     }
