@@ -28,6 +28,11 @@ public interface IUserDeviceSessionRepository
 
     void Add(UserDeviceSession session);
 
+    Task<int> ClearPushTokenAsync(
+        string pushToken,
+        DateTime utcNow,
+        CancellationToken cancellationToken = default);
+
     Task<int> RevokeOtherActiveByUserIdAsync(
         Guid userId,
         Guid excludeSessionId,

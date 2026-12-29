@@ -102,6 +102,31 @@ internal sealed class UserDeviceSessionQueries(ISqlConnectionFactory connectionF
             item => CursorCodec.EncodeComposite(new UserSessionCursor(item.LastActiveAtUtc, item.SessionId)));
     }
 
+    private const string GetActivePushTokensSql = """
+        SELECT DISTINCT fcm_push_token
+        FROM user_device_session
+        WHERE user_id = @UserId
+          AND is_revoked = FALSE
+          AND expires_at_utc > @UtcNow
+          AND fcm_push_token IS NOT NULL
+          AND fcm_push_token <> '';
+        """;
+
+    public async Task<IReadOnlyList<string>> GetActivePushTokensAsync(
+        Guid userId,
+        DateTime utcNow,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
+
+        var tokens = await connection.QueryAsync<string>(new CommandDefinition(
+            GetActivePushTokensSql,
+            new { UserId = userId, UtcNow = utcNow },
+            cancellationToken: cancellationToken));
+
+        return tokens.AsList();
+    }
+
     private sealed class UserDeviceSessionRow
     {
         public Guid SessionId { get; init; }

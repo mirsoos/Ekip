@@ -7,6 +7,7 @@ using Ekip.Infrastructure.ExternalChecks.Text;
 using Ekip.Infrastructure.FaceRecognization;
 using Ekip.Infrastructure.Notifications;
 using Ekip.Infrastructure.RateLimiting;
+using Ekip.Infrastructure.Realtime;
 using Ekip.Infrastructure.Security.Jwt;
 using Ekip.Infrastructure.Security.OAuth;
 using Ekip.Infrastructure.Security.Otp;
@@ -42,6 +43,20 @@ public static class DependencyInjection
         var rabbitConnectionString = configuration.GetConnectionString("rabbitmq")
             ?? throw new InvalidOperationException("Connection string 'rabbitmq' was not found.");
 
+        services.AddSingleton<IPresenceService, RedisPresenceService>();
+
+        services.AddOptions<PushNotificationOptions>()
+            .Bind(configuration.GetSection(PushNotificationOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<PushNotificationOptions>, PushNotificationOptionsValidator>();
+
+        var pushProviderMode = configuration.GetSection(PushNotificationOptions.SectionName).Get<PushNotificationOptions>()?.Provider
+            ?? PushNotificationProviderMode.Deterministic;
+
+        if (pushProviderMode == PushNotificationProviderMode.Fcm)
+            services.AddSingleton<IPushNotificationSender, FcmPushNotificationSender>();
+        else
+            services.AddSingleton<IPushNotificationSender, DeterministicPushNotificationSender>();
 
         services.AddOptions<AiOptions>()
             .Bind(configuration.GetSection(AiOptions.SectionName))

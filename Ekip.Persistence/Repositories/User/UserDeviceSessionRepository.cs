@@ -29,6 +29,20 @@ internal sealed class UserDeviceSessionRepository(EkipDbContext dbContext) : IUs
             .FirstOrDefaultAsync(s => s.UserId == userId && s.DeviceId == deviceId, cancellationToken);
     }
 
+    public Task<int> ClearPushTokenAsync(
+        string pushToken,
+        DateTime utcNow,
+        CancellationToken cancellationToken = default)
+    {
+        return dbContext.UserDeviceSessions
+            .AsNoTracking()
+            .Where(s => s.FcmPushToken == pushToken)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(s => s.FcmPushToken, (string?)null)
+                .SetProperty(s => s.UpdatedAtUtc, utcNow),
+                cancellationToken);
+    }
+
     public async Task<UserDeviceSession?> GetByRefreshTokenHashForUpdateAsync(
         string refreshTokenHash,
         CancellationToken cancellationToken = default)

@@ -1,5 +1,6 @@
 ﻿using Ekip.Application.Caching;
 using Ekip.Application.Contracts;
+using Ekip.Application.DTOs.Realtime;
 using Ekip.Application.Interfaces;
 using Ekip.Application.Interfaces.Repositories.Messaging;
 using Ekip.Application.Interfaces.Repositories.User;
@@ -11,6 +12,7 @@ using Ekip.Domain.Errors.Messaging;
 using Ekip.Domain.Results;
 using Ekip.Domain.ValueObjects.Ekip;
 using Ekip.Domain.ValueObjects.Messaging;
+using Microsoft.Extensions.Logging;
 
 namespace Ekip.Application.Features.Messaging.Commands.SendMessage;
 
@@ -18,8 +20,10 @@ internal sealed class SendMessageCommandHandler(
     IMessagingRepository messagingRepository,
     IUserRelationRepository userRelationRepository,
     IIdempotencyService idempotencyService,
+    IRealtimeNotifier realtimeNotifier,
     IUnitOfWork unitOfWork,
-    TimeProvider timeProvider) : ICommandHandler<SendMessageCommand, Guid>
+    TimeProvider timeProvider,
+    ILogger<SendMessageCommandHandler> logger) : ICommandHandler<SendMessageCommand, Guid>
 {
     private static readonly TimeSpan LockTtl = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan ResultCacheTtl = TimeSpan.FromMinutes(10);
@@ -39,10 +43,10 @@ internal sealed class SendMessageCommandHandler(
         if (!await idempotencyService.TryAcquireLockAsync(lockKey, ownerToken, LockTtl, cancellationToken))
             return EkipErrors.CreationInProgress;
 
-        Result<Guid> txResult;
+        Result<(Guid MessageId, string PreviewText, DateTime CreatedAtUtc, List<Guid> ParticipantIds, bool WasDuplicate)> txResult;
         try
         {
-            txResult = await unitOfWork.ExecuteInTransactionAsync<Result<Guid>>(async ct =>
+            txResult = await unitOfWork.ExecuteInTransactionAsync<Result<(Guid, string, DateTime, List<Guid>, bool)>>(async ct =>
             {
                 var dbExistingId = await messagingRepository.GetMessageIdByIdempotencyKeyAsync(
                     request.SenderId,
@@ -50,7 +54,7 @@ internal sealed class SendMessageCommandHandler(
                     ct);
 
                 if (dbExistingId.HasValue)
-                    return dbExistingId.Value;
+                    return (dbExistingId.Value, string.Empty, DateTime.MinValue, [], true);
 
                 var conversation = await messagingRepository.GetConversationForUpdateAsync(request.ConversationId, ct);
                 if (conversation is null)
@@ -127,7 +131,8 @@ internal sealed class SendMessageCommandHandler(
                 var message = messageResult.Value;
                 messagingRepository.AddMessage(message);
 
-                conversation.UpdateLastMessage(message.Id, message.GetPreviewText(), utcNow);
+                var preview = message.GetPreviewText();
+                conversation.UpdateLastMessage(message.Id, preview, utcNow);
 
                 await unitOfWork.SaveChangesAsync(ct);
 
@@ -137,7 +142,8 @@ internal sealed class SendMessageCommandHandler(
                     utcNow,
                     ct);
 
-                return message.Id;
+                var participantIds = await messagingRepository.GetActiveParticipantUserIdsAsync(conversation.Id, ct);
+                return (message.Id, preview, utcNow, participantIds, false);
             }, cancellationToken);
         }
         finally
@@ -145,15 +151,41 @@ internal sealed class SendMessageCommandHandler(
             await idempotencyService.ReleaseLockAsync(lockKey, ownerToken, CancellationToken.None);
         }
 
-        if (txResult.IsSuccess)
+        if (txResult.IsFailure)
+            return txResult.Error;
+
+        var (messageId, previewText, createdAtUtc, participants, wasDuplicate) = txResult.Value;
+
+        await idempotencyService.SetCachedResultAsync(
+            cacheKey,
+            messageId.ToString("D"),
+            ResultCacheTtl,
+            cancellationToken);
+
+        if (!wasDuplicate && participants.Count > 0)
         {
-            await idempotencyService.SetCachedResultAsync(
-                cacheKey,
-                txResult.Value.ToString("D"),
-                ResultCacheTtl,
-                cancellationToken);
+            try
+            {
+                await realtimeNotifier.NotifyNewChatMessageAsync(
+                    new RealtimeChatMessagePayload(
+                        request.ConversationId,
+                        messageId,
+                        request.SenderId,
+                        previewText,
+                        createdAtUtc),
+                    participants,
+                    CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(
+                    ex,
+                    "Failed to broadcast realtime chat message '{MessageId}' in conversation '{ConversationId}'.",
+                    messageId,
+                    request.ConversationId);
+            }
         }
 
-        return txResult;
+        return messageId;
     }
 }

@@ -2,8 +2,10 @@ using Ekip.Api.gRPC;
 using Ekip.Api.gRPC.Services;
 using Ekip.Api.Middlewares;
 using Ekip.Api.Options;
+using Ekip.Api.Realtime;
 using Ekip.Api.Seed;
 using Ekip.Application;
+using Ekip.Application.Interfaces;
 using Ekip.Domain.Enums.Admin;
 using Ekip.Infrastructure;
 using Ekip.Infrastructure.Security.Jwt;
@@ -14,6 +16,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using StackExchange.Redis;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -77,6 +80,19 @@ builder.Services
             ValidateLifetime = true,
             ClockSkew = TimeSpan.Zero,
             NameClaimType = JwtRegisteredClaimNames.Sub
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+
+                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments(EkipHub.HubPath))
+                    context.Token = accessToken;
+
+                return Task.CompletedTask;
+            }
         };
     })
     .AddJwtBearer(AdminAuthConstants.AuthenticationScheme, options =>
@@ -153,6 +169,17 @@ builder.Services.AddGrpc(options =>
     options.Interceptors.Add<GrpcRateLimitInterceptor>();
 });
 
+var redisConnectionString = builder.Configuration.GetConnectionString("redis")
+    ?? throw new InvalidOperationException("Connection string 'redis' was not found.");
+
+builder.Services.AddSignalR()
+    .AddStackExchangeRedis(redisConnectionString, options =>
+    {
+        options.Configuration.ChannelPrefix = RedisChannel.Literal("ekip:signalr");
+    });
+
+builder.Services.AddSingleton<IRealtimeNotifier, SignalRRealtimeNotifier>();
+
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
@@ -196,6 +223,7 @@ app.MapGrpcService<ConfigurationGrpcService>().RequireCors(CorsOptions.PolicyNam
 app.MapGrpcService<BookmarkGrpcService>().RequireCors(CorsOptions.PolicyName);
 app.MapGrpcService<TrendGrpcService>().RequireCors(CorsOptions.PolicyName);
 app.MapGrpcService<MediaGrpcService>().RequireCors(CorsOptions.PolicyName);
+app.MapHub<EkipHub>(EkipHub.HubPath).RequireCors(CorsOptions.PolicyName);
 app.MapControllers().RequireCors(CorsOptions.PolicyName);
 
 app.Run();

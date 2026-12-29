@@ -1,6 +1,7 @@
 ﻿using Ekip.Domain.Base;
 using Ekip.Domain.Enums.Notification;
 using Ekip.Domain.Errors.Notification;
+using Ekip.Domain.Events.Notification;
 using Ekip.Domain.Extensions;
 using Ekip.Domain.Results;
 
@@ -87,15 +88,28 @@ public class Notification : BaseEntity, IAggregateRoot, ICreatedAuditable
                 return NotificationErrors.InvalidDeepLink;
         }
 
-        return new Notification(
-            recipientId,
-            type,
-            normalizedTitle,
-            normalizedBody,
-            actorId,
-            referenceEntityId,
-            normalizedDeepLink,
-            utcNow);
+        var notification = new Notification(
+                    recipientId,
+                    type,
+                    normalizedTitle,
+                    normalizedBody,
+                    actorId,
+                    referenceEntityId,
+                    normalizedDeepLink,
+                    utcNow);
+
+        notification.AddDomainEvent(new NotificationCreatedDomainEvent(
+            notification.Id,
+            notification.RecipientId,
+            notification.Type,
+            notification.Title,
+            notification.Body,
+            notification.ActorId,
+            notification.ReferenceEntityId,
+            notification.DeepLink,
+            utcNow));
+
+        return notification;
     }
 
     public void MarkAsRead(DateTime utcNow)

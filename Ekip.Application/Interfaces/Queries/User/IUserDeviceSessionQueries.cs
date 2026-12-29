@@ -11,4 +11,8 @@ public interface IUserDeviceSessionQueries
         string? cursor,
         int pageSize,
         CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<string>> GetActivePushTokensAsync(
+        Guid userId,
+        DateTime utcNow,
+        CancellationToken cancellationToken = default);
 }
