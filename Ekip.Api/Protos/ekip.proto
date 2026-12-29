@@ -13,6 +13,9 @@ service EkipGrpc {
   rpc GetEkipFeed (GetEkipFeedGrpcRequest) returns (GetEkipFeedGrpcResponse);
   rpc GetUserEkips (GetUserEkipsGrpcRequest) returns (GetUserEkipsGrpcResponse);
   rpc GetEkipMembers (GetEkipMembersGrpcRequest) returns (GetEkipMembersGrpcResponse);
+  rpc CancelEkip (CancelEkipGrpcRequest) returns (EkipActionGrpcResponse);
+  rpc LeaveEkip (LeaveEkipGrpcRequest) returns (EkipActionGrpcResponse);
+  rpc KickEkipMember (KickEkipMemberGrpcRequest) returns (EkipActionGrpcResponse);
 }
 
 message CreateEkipGrpcRequest {
@@ -233,4 +236,23 @@ message GetEkipMembersGrpcResponse {
   repeated EkipMemberItemGrpcDto items = 5;
   optional string next_cursor = 6;
   bool has_more = 7;
+}
+
+message EkipActionGrpcResponse {
+  bool success = 1;
+}
+
+message CancelEkipGrpcRequest {
+  string ekip_id = 1;
+  string reason = 2;
+}
+
+message LeaveEkipGrpcRequest {
+  string ekip_id = 1;
+}
+
+message KickEkipMemberGrpcRequest {
+  string ekip_id = 1;
+  string target_user_id = 2;
+  string reason = 3;
 }

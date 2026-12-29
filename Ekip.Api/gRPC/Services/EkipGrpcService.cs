@@ -1,6 +1,10 @@
 ﻿using Ekip.Api.Grpc.Ekip;
+using Ekip.Application.Features.Ekip.Commands.CancelEkip;
 using Ekip.Application.Features.Ekip.Commands.CheckInEkipMember;
 using Ekip.Application.Features.Ekip.Commands.CreateEkip;
+using Ekip.Application.Features.Ekip.Commands.KickEkipMember;
+using Ekip.Application.Features.Ekip.Commands.LeaveEkip;
+using Ekip.Application.Features.Ekip.Commands.SaveEkip;
 using Ekip.Application.Features.Ekip.Queries.GetEkipDetails;
 using Ekip.Application.Features.Ekip.Queries.GetEkipFeed;
 using Ekip.Application.Features.Ekip.Queries.GetEkipMembers;
@@ -446,5 +450,49 @@ public sealed class EkipGrpcService(ISender sender) : EkipGrpc.EkipGrpcBase
         }
 
         return response;
+    }
+
+    [Authorize]
+    public override async Task<EkipActionGrpcResponse> CancelEkip(
+        CancelEkipGrpcRequest request,
+        ServerCallContext context)
+    {
+        var ekipId = Guid.TryParse(request.EkipId, out var parsed) ? parsed : Guid.Empty;
+        var result = await sender.Send(
+            new CancelEkipCommand(ekipId, context.GetAuthenticatedUserId(), request.Reason),
+            context.CancellationToken);
+
+        result.EnsureSuccess();
+        return new EkipActionGrpcResponse { Success = true };
+    }
+
+    [Authorize]
+    public override async Task<EkipActionGrpcResponse> LeaveEkip(
+        LeaveEkipGrpcRequest request,
+        ServerCallContext context)
+    {
+        var ekipId = Guid.TryParse(request.EkipId, out var parsed) ? parsed : Guid.Empty;
+        var result = await sender.Send(
+            new LeaveEkipCommand(ekipId, context.GetAuthenticatedUserId()),
+            context.CancellationToken);
+
+        result.EnsureSuccess();
+        return new EkipActionGrpcResponse { Success = true };
+    }
+
+    [Authorize]
+    public override async Task<EkipActionGrpcResponse> KickEkipMember(
+        KickEkipMemberGrpcRequest request,
+        ServerCallContext context)
+    {
+        var ekipId = Guid.TryParse(request.EkipId, out var parsedEkip) ? parsedEkip : Guid.Empty;
+        var targetId = Guid.TryParse(request.TargetUserId, out var parsedTarget) ? parsedTarget : Guid.Empty;
+
+        var result = await sender.Send(
+            new KickEkipMemberCommand(ekipId, context.GetAuthenticatedUserId(), targetId, request.Reason),
+            context.CancellationToken);
+
+        result.EnsureSuccess();
+        return new EkipActionGrpcResponse { Success = true };
     }
 }

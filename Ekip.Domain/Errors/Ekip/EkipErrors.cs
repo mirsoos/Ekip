@@ -275,4 +275,12 @@ public static class EkipErrors
     public static readonly Error InvalidLifecycleStatus = Error.Validation(
         "EKIP.INVALID_LIFECYCLE_STATUS",
         "The specified ekip lifecycle status filter is invalid.");
+
+    public static readonly Error UnauthorizedHostAction = Error.Forbidden(
+        "EKIP.UNAUTHORIZED_HOST_ACTION",
+        "Only the host creator can perform this action on the ekip.");
+
+    public static readonly Error MemberNotFound = Error.NotFound(
+        "EKIP.MEMBER_NOT_FOUND",
+        "The specified ekip member was not found.");
 }
