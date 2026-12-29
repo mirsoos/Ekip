@@ -637,6 +637,67 @@ internal sealed class UserQueries(ISqlConnectionFactory connectionFactory) : IUs
             item => CursorCodec.EncodeComposite(new RelationCursor(item.BlockedAtUtc, item.RelationId)));
     }
 
+    private const string GetMyAccountOverviewSql = """
+        SELECT
+            id AS UserId,
+            username AS Username,
+            email AS Email,
+            phone_number AS PhoneNumber,
+            (password_hash IS NOT NULL) AS HasPassword,
+            two_factor_enabled AS TwoFactorEnabled,
+            is_face_verified AS IsFaceVerified,
+            is_national_id_verified AS IsNationalIdVerified,
+            has_completed_tour AS HasCompletedTour,
+            account_status AS AccountStatus,
+            created_at_utc AS CreatedAtUtc
+        FROM user_account
+        WHERE id = @UserId
+          AND is_deleted = FALSE
+        LIMIT 1;
+        """;
+
+    public async Task<MyAccountOverviewDto?> GetMyAccountOverviewAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
+
+        var row = await connection.QuerySingleOrDefaultAsync<MyAccountOverviewRow>(new CommandDefinition(
+            GetMyAccountOverviewSql,
+            new { UserId = userId },
+            cancellationToken: cancellationToken));
+
+        return row is null
+            ? null
+            : new MyAccountOverviewDto(
+                row.UserId,
+                row.Username,
+                row.Email,
+                row.PhoneNumber,
+                row.HasPassword,
+                row.TwoFactorEnabled,
+                row.IsFaceVerified,
+                row.IsNationalIdVerified,
+                row.HasCompletedTour,
+                (UserAccountStatus)row.AccountStatus,
+                row.CreatedAtUtc);
+    }
+
+    private sealed class MyAccountOverviewRow
+    {
+        public Guid UserId { get; init; }
+        public string Username { get; init; } = null!;
+        public string? Email { get; init; }
+        public string? PhoneNumber { get; init; }
+        public bool HasPassword { get; init; }
+        public bool TwoFactorEnabled { get; init; }
+        public bool IsFaceVerified { get; init; }
+        public bool IsNationalIdVerified { get; init; }
+        public bool HasCompletedTour { get; init; }
+        public int AccountStatus { get; init; }
+        public DateTime CreatedAtUtc { get; init; }
+    }
+
     private sealed class BlockedUserRow
     {
         public Guid RelationId { get; init; }

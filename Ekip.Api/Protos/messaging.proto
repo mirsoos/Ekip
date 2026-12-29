@@ -15,6 +15,7 @@ service MessagingGrpc {
   rpc GetConversations (GetConversationsGrpcRequest) returns (GetConversationsGrpcResponse);
   rpc GetConversationMessages (GetConversationMessagesGrpcRequest) returns (GetConversationMessagesGrpcResponse);
   rpc GetEkipConversation (GetEkipConversationGrpcRequest) returns (ConversationListItemGrpcDto);
+  rpc SetConversationTheme (SetConversationThemeGrpcRequest) returns (MessagingActionGrpcResponse);
 }
 
 message StartDirectConversationGrpcRequest {
@@ -89,6 +90,7 @@ message ConversationListItemGrpcDto {
   google.protobuf.Timestamp last_activity_at_utc = 8;
   int32 unread_count = 9;
   bool is_muted = 10;
+  optional string theme_asset_id = 11;
 }
 
 message GetConversationsGrpcResponse {
@@ -142,4 +144,10 @@ message GetConversationMessagesGrpcResponse {
 
 message GetEkipConversationGrpcRequest {
   string ekip_id = 1;
+}
+
+message SetConversationThemeGrpcRequest {
+  string conversation_id = 1;
+  optional string theme_asset_id = 2;
+  bool clear_theme = 3;
 }

@@ -43,6 +43,9 @@ service UserGrpc {
   rpc SearchUsers (SearchUsersGrpcRequest) returns (SearchUsersGrpcResponse);
   rpc SubmitFaceVerification (SubmitFaceVerificationGrpcRequest) returns (SubmitFaceVerificationGrpcResponse);
   rpc GetMyFaceVerificationStatus (GetMyFaceVerificationStatusGrpcRequest) returns (GetMyFaceVerificationStatusGrpcResponse);
+  rpc GetMyAccountOverview (GetMyAccountOverviewGrpcRequest) returns (GetMyAccountOverviewGrpcResponse);
+  rpc CompleteOnboardingTour (CompleteOnboardingTourGrpcRequest) returns (CompleteOnboardingTourGrpcResponse);
+  rpc UpdateDevicePushToken (UpdateDevicePushTokenGrpcRequest) returns (UpdateDevicePushTokenGrpcResponse);
 }
 
 message CheckUsernameAvailabilityGrpcRequest { string username = 1; }
@@ -493,4 +496,36 @@ message GetMyFaceVerificationStatusGrpcResponse {
   bool is_face_verified = 1;
   optional string verified_face_asset_id = 2;
   optional FaceVerificationAttemptGrpcDto latest_attempt = 3;
+}
+
+message GetMyAccountOverviewGrpcRequest {
+}
+
+message GetMyAccountOverviewGrpcResponse {
+  string user_id = 1;
+  string username = 2;
+  optional string email = 3;
+  optional string phone_number = 4;
+  bool has_password = 5;
+  bool two_factor_enabled = 6;
+  bool is_face_verified = 7;
+  bool is_national_id_verified = 8;
+  bool has_completed_tour = 9;
+  int32 account_status = 10;
+  google.protobuf.Timestamp created_at_utc = 11;
+}
+
+message CompleteOnboardingTourGrpcRequest {
+}
+
+message CompleteOnboardingTourGrpcResponse {
+  bool success = 1;
+}
+
+message UpdateDevicePushTokenGrpcRequest {
+  optional string fcm_push_token = 1;
+}
+
+message UpdateDevicePushTokenGrpcResponse {
+  bool success = 1;
 }

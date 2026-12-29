@@ -1,13 +1,11 @@
 ﻿using Ekip.Api.Grpc.User;
-using Ekip.Application.Features.User.Commands.CompleteOnboarding;
-using Ekip.Application.Features.User.Queries.GetMyProfile;
 using Ekip.Application.DTOs.User;
 using Ekip.Application.Features.User.Commands.ChangePassword;
 using Ekip.Application.Features.User.Commands.ChangeUsername;
-using Ekip.Application.Features.User.Commands.CompleteTwoFactorLogin;
-using Ekip.Application.Features.User.Queries.CheckUsernameAvailability;
-using Ekip.Application.Features.User.Queries.GetSecuritySettings;
 using Ekip.Application.Features.User.Commands.CompleteOAuthRegistration;
+using Ekip.Application.Features.User.Commands.CompleteOnboarding;
+using Ekip.Application.Features.User.Commands.CompleteOnboardingTour;
+using Ekip.Application.Features.User.Commands.CompleteTwoFactorLogin;
 using Ekip.Application.Features.User.Commands.LinkOAuthProvider;
 using Ekip.Application.Features.User.Commands.LoginWithOAuth;
 using Ekip.Application.Features.User.Commands.LoginWithOtp;
@@ -23,14 +21,19 @@ using Ekip.Application.Features.User.Commands.SetMoodWidget;
 using Ekip.Application.Features.User.Commands.SetTwoFactorWithOtp;
 using Ekip.Application.Features.User.Commands.SubmitFaceVerification;
 using Ekip.Application.Features.User.Commands.UnlinkOAuthProvider;
+using Ekip.Application.Features.User.Commands.UpdateDevicePushToken;
 using Ekip.Application.Features.User.Commands.UpdateProfileDetails;
 using Ekip.Application.Features.User.Commands.UpdateProfileMedia;
 using Ekip.Application.Features.User.Commands.UpdateProfilePrivacy;
 using Ekip.Application.Features.User.Commands.UpdateUserInterests;
 using Ekip.Application.Features.User.Commands.UpdateUserSocialLinks;
 using Ekip.Application.Features.User.Commands.VerifyRegisterOtp;
+using Ekip.Application.Features.User.Queries.CheckUsernameAvailability;
 using Ekip.Application.Features.User.Queries.GetLinkedOAuthProviders;
+using Ekip.Application.Features.User.Queries.GetMyAccountOverview;
 using Ekip.Application.Features.User.Queries.GetMyFaceVerificationStatus;
+using Ekip.Application.Features.User.Queries.GetMyProfile;
+using Ekip.Application.Features.User.Queries.GetSecuritySettings;
 using Ekip.Application.Features.User.Queries.GetUserActiveSessions;
 using Ekip.Application.Features.User.Queries.GetUserProfile;
 using Ekip.Application.Features.User.Queries.SearchUsers;
@@ -924,6 +927,67 @@ public sealed class UserGrpcService(ISender sender) : UserGrpc.UserGrpcBase
         }
 
         return response;
+    }
+
+    [Authorize]
+    public override async Task<GetMyAccountOverviewGrpcResponse> GetMyAccountOverview(
+        GetMyAccountOverviewGrpcRequest request,
+        ServerCallContext context)
+    {
+        var result = await sender.Send(
+            new GetMyAccountOverviewQuery(context.GetAuthenticatedUserId()),
+            context.CancellationToken);
+
+        var dto = result.GetValueOrThrowRpc();
+        var response = new GetMyAccountOverviewGrpcResponse
+        {
+            UserId = dto.UserId.ToString("D"),
+            Username = dto.Username,
+            HasPassword = dto.HasPassword,
+            TwoFactorEnabled = dto.TwoFactorEnabled,
+            IsFaceVerified = dto.IsFaceVerified,
+            IsNationalIdVerified = dto.IsNationalIdVerified,
+            HasCompletedTour = dto.HasCompletedTour,
+            AccountStatus = (int)dto.AccountStatus,
+            CreatedAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(dto.CreatedAtUtc, DateTimeKind.Utc))
+        };
+
+        if (dto.Email is not null)
+            response.Email = dto.Email;
+
+        if (dto.PhoneNumber is not null)
+            response.PhoneNumber = dto.PhoneNumber;
+
+        return response;
+    }
+
+    [Authorize]
+    public override async Task<CompleteOnboardingTourGrpcResponse> CompleteOnboardingTour(
+        CompleteOnboardingTourGrpcRequest request,
+        ServerCallContext context)
+    {
+        var result = await sender.Send(
+            new CompleteOnboardingTourCommand(context.GetAuthenticatedUserId()),
+            context.CancellationToken);
+
+        result.EnsureSuccess();
+        return new CompleteOnboardingTourGrpcResponse { Success = true };
+    }
+
+    [Authorize]
+    public override async Task<UpdateDevicePushTokenGrpcResponse> UpdateDevicePushToken(
+        UpdateDevicePushTokenGrpcRequest request,
+        ServerCallContext context)
+    {
+        var result = await sender.Send(
+            new UpdateDevicePushTokenCommand(
+                UserId: context.GetAuthenticatedUserId(),
+                SessionId: context.GetAuthenticatedSessionId(),
+                FcmPushToken: request.HasFcmPushToken ? request.FcmPushToken : null),
+            context.CancellationToken);
+
+        result.EnsureSuccess();
+        return new UpdateDevicePushTokenGrpcResponse { Success = true };
     }
 
     private static Guid? ParseOptionalGuid(bool hasValue, string? raw)

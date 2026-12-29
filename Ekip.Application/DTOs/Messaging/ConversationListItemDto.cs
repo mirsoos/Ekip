@@ -12,4 +12,5 @@ public sealed record ConversationListItemDto(
     DateTime? LastMessageAtUtc,
     DateTime LastActivityAtUtc,
     int UnreadCount,
-    bool IsMuted);
+    bool IsMuted,
+    Guid? ThemeAssetId = null);

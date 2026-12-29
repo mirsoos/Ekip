@@ -4,6 +4,7 @@ using Ekip.Application.Features.Messaging.Commands.DeleteChatMessage;
 using Ekip.Application.Features.Messaging.Commands.EditChatMessage;
 using Ekip.Application.Features.Messaging.Commands.MarkAsRead;
 using Ekip.Application.Features.Messaging.Commands.SendMessage;
+using Ekip.Application.Features.Messaging.Commands.SetConversationTheme;
 using Ekip.Application.Features.Messaging.Commands.StartDirectConversation;
 using Ekip.Application.Features.Messaging.Queries.GetConversationMessages;
 using Ekip.Application.Features.Messaging.Queries.GetConversations;
@@ -219,6 +220,9 @@ public sealed class MessagingGrpcService(ISender sender) : MessagingGrpc.Messagi
         if (item.LastMessageAtUtc.HasValue)
             dto.LastMessageAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(item.LastMessageAtUtc.Value, DateTimeKind.Utc));
 
+        if (item.ThemeAssetId.HasValue)
+            dto.ThemeAssetId = item.ThemeAssetId.Value.ToString("D");
+
         return dto;
     }
 
@@ -273,5 +277,21 @@ public sealed class MessagingGrpcService(ISender sender) : MessagingGrpc.Messagi
             dto.ReferencedEntityId = item.ReferencedEntityId.Value.ToString("D");
 
         return dto;
+    }
+
+    public override async Task<MessagingActionGrpcResponse> SetConversationTheme(
+        SetConversationThemeGrpcRequest request,
+        ServerCallContext context)
+    {
+        var result = await sender.Send(
+            new SetConversationThemeCommand(
+                ConversationId: ParseGuid(request.ConversationId),
+                ActorUserId: context.GetAuthenticatedUserId(),
+                ThemeAssetId: ParseOptionalGuid(request.HasThemeAssetId, request.ThemeAssetId),
+                ClearTheme: request.ClearTheme),
+            context.CancellationToken);
+
+        result.EnsureSuccess();
+        return new MessagingActionGrpcResponse { Success = true };
     }
 }

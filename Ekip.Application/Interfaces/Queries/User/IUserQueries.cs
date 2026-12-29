@@ -49,6 +49,10 @@ public interface IUserQueries
         int pageSize,
         CancellationToken cancellationToken = default);
 
+    Task<MyAccountOverviewDto?> GetMyAccountOverviewAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
     Task<FaceVerificationStatusResultDto?> GetFaceVerificationStatusAsync(
         Guid userId,
         CancellationToken cancellationToken = default);

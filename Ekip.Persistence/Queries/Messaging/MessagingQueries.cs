@@ -24,6 +24,7 @@ internal sealed class MessagingQueries(ISqlConnectionFactory connectionFactory) 
                 c.ekip_id,
                 c.participant_one_id,
                 c.participant_two_id,
+                c.theme::text AS theme_json,
                 c.last_message_preview,
                 c.last_message_at_utc,
                 COALESCE(c.last_message_at_utc, c.created_at_utc) AS activity_at_utc,
@@ -55,6 +56,7 @@ internal sealed class MessagingQueries(ISqlConnectionFactory connectionFactory) 
                 WHEN pc.participant_one_id = @UserId THEN p2.avatar_asset_id
                 ELSE p1.avatar_asset_id
             END AS AvatarAssetId,
+            pc.theme_json AS ThemeJson,
             pc.last_message_preview AS LastMessagePreview,
             pc.last_message_at_utc AS LastMessageAtUtc,
             pc.activity_at_utc AS LastActivityAtUtc,
@@ -161,7 +163,8 @@ internal sealed class MessagingQueries(ISqlConnectionFactory connectionFactory) 
             r.LastMessageAtUtc,
             DateTime.SpecifyKind(r.LastActivityAtUtc, DateTimeKind.Utc),
             r.UnreadCount,
-            r.IsMuted)).ToList();
+            r.IsMuted,
+            ParseThemeAssetId(r.ThemeJson))).ToList();
 
         return CursorPagedResult<ConversationListItemDto>.Create(
             items,
@@ -254,6 +257,7 @@ internal sealed class MessagingQueries(ISqlConnectionFactory connectionFactory) 
         public DateTime LastActivityAtUtc { get; init; }
         public int UnreadCount { get; init; }
         public bool IsMuted { get; init; }
+        public string? ThemeJson { get; init; }
     }
 
     private sealed class ChatMessageRow
@@ -284,6 +288,7 @@ internal sealed class MessagingQueries(ISqlConnectionFactory connectionFactory) 
             e.title AS DisplayName,
             e.media_asset_ids[1] AS AvatarAssetId,
             c.last_message_preview AS LastMessagePreview,
+            c.theme::text AS ThemeJson,
             c.last_message_at_utc AS LastMessageAtUtc,
             COALESCE(c.last_message_at_utc, c.created_at_utc) AS LastActivityAtUtc,
             COALESCE(cp.unread_count, 0) AS UnreadCount,
@@ -333,9 +338,24 @@ internal sealed class MessagingQueries(ISqlConnectionFactory connectionFactory) 
             row.LastMessageAtUtc,
             DateTime.SpecifyKind(row.LastActivityAtUtc, DateTimeKind.Utc),
             row.UnreadCount,
-            row.IsMuted);
+            row.IsMuted,
+            ParseThemeAssetId(row.ThemeJson));
 
         return (true, true, dto);
+    }
+
+    private static Guid? ParseThemeAssetId(string? themeJson)
+    {
+        if (string.IsNullOrWhiteSpace(themeJson))
+            return null;
+
+        var parsed = JsonSerializer.Deserialize<ChatThemeRow>(themeJson, JsonOptions);
+        return parsed?.BackgroundAssetId;
+    }
+
+    private sealed class ChatThemeRow
+    {
+        public Guid? BackgroundAssetId { get; init; }
     }
 
     private sealed class EkipConversationRow
@@ -351,5 +371,6 @@ internal sealed class MessagingQueries(ISqlConnectionFactory connectionFactory) 
         public int UnreadCount { get; init; }
         public bool IsMuted { get; init; }
         public bool IsActiveParticipant { get; init; }
+        public string? ThemeJson { get; init; }
     }
 }
