@@ -4,6 +4,7 @@ using Ekip.Application.Features.User.Commands.RespondFriendRequest;
 using Ekip.Application.Features.User.Commands.SendFriendRequest;
 using Ekip.Application.Features.User.Commands.UnblockUser;
 using Ekip.Application.Features.User.Commands.UnfollowUser;
+using Ekip.Application.Features.User.Queries.GetBlockedUsers;
 using Ekip.Application.Features.User.Queries.GetPendingFriendRequests;
 using Ekip.Application.Features.User.Queries.GetUserFriends;
 using Ekip.Domain.Enums.User;
@@ -172,6 +173,46 @@ public sealed class UserRelationGrpcService(ISender sender) : UserRelationGrpc.U
                 IsFaceVerified = item.IsFaceVerified,
                 IsNationalIdVerified = item.IsNationalIdVerified,
                 RequestedAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(item.RequestedAtUtc, DateTimeKind.Utc))
+            };
+
+            if (item.AvatarAssetId.HasValue)
+                grpcItem.AvatarAssetId = item.AvatarAssetId.Value.ToString("D");
+
+            response.Items.Add(grpcItem);
+        }
+
+        return response;
+    }
+
+    public override async Task<GetBlockedUsersGrpcResponse> GetBlockedUsers(
+        GetBlockedUsersGrpcRequest request,
+        ServerCallContext context)
+    {
+        var blockerUserId = context.GetAuthenticatedUserId();
+
+        var result = await sender.Send(
+            new GetBlockedUsersQuery(
+                BlockerUserId: blockerUserId,
+                Cursor: request.HasCursor ? request.Cursor : null,
+                PageSize: request.PageSize > 0 ? request.PageSize : 20),
+            context.CancellationToken);
+
+        var paged = result.GetValueOrThrowRpc();
+
+        var response = new GetBlockedUsersGrpcResponse { HasMore = paged.HasMore };
+        if (paged.NextCursor is not null)
+            response.NextCursor = paged.NextCursor;
+
+        foreach (var item in paged.Items)
+        {
+            var grpcItem = new BlockedUserItemGrpcDto
+            {
+                RelationId = item.RelationId.ToString("D"),
+                UserId = item.UserId.ToString("D"),
+                Username = item.Username,
+                FirstName = item.FirstName,
+                LastName = item.LastName,
+                BlockedAtUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(item.BlockedAtUtc, DateTimeKind.Utc))
             };
 
             if (item.AvatarAssetId.HasValue)

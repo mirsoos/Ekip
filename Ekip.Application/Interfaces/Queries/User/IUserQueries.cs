@@ -43,6 +43,12 @@ public interface IUserQueries
         int pageSize,
         CancellationToken cancellationToken = default);
 
+    Task<CursorPagedResult<BlockedUserItemDto>> GetBlockedUsersAsync(
+        Guid blockerUserId,
+        string? cursor,
+        int pageSize,
+        CancellationToken cancellationToken = default);
+
     Task<FaceVerificationStatusResultDto?> GetFaceVerificationStatusAsync(
         Guid userId,
         CancellationToken cancellationToken = default);

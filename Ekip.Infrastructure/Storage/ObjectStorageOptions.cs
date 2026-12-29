@@ -10,7 +10,7 @@ public sealed class ObjectStorageOptions
 
     private static readonly SearchValues<char> AllowedBucketNameChars =
         SearchValues.Create("abcdefghijklmnopqrstuvwxyz0123456789-");
-
+    public IReadOnlyList<string> CorsAllowedOrigins { get; init; } = [];
     public string ServiceUrl { get; init; } = string.Empty;
     public string PublicServiceUrl { get; init; } = string.Empty;
     public string? PublicCdnBaseUrl { get; init; }
@@ -80,6 +80,18 @@ public sealed class ObjectStorageOptions
             };
         }
 
+        var corsOriginsSection = section.GetSection(nameof(CorsAllowedOrigins));
+        if (!corsOriginsSection.Exists())
+            corsOriginsSection = configuration.GetSection("Cors:AllowedOrigins");
+
+        var corsAllowedOrigins = corsOriginsSection
+            .GetChildren()
+            .Select(c => c.Value?.Trim())
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .Select(v => v!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
         var options = new ObjectStorageOptions
         {
             ServiceUrl = serviceUrl,
@@ -95,7 +107,8 @@ public sealed class ObjectStorageOptions
             PresignedUploadExpiryMinutes = uploadMinutes,
             PresignedReadExpiryMinutes = readMinutes,
             AiScanReadExpiryMinutes = aiScanMinutes,
-            ContextRules = rules
+            ContextRules = rules,
+            CorsAllowedOrigins = corsAllowedOrigins,
         };
 
         options.Validate();

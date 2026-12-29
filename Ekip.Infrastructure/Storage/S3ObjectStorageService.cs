@@ -283,6 +283,31 @@ public sealed class S3ObjectStorageService : IObjectStorageService, IDisposable
                 },
                 cancellationToken);
         }
+
+        if (_options.CorsAllowedOrigins.Count > 0)
+        {
+            await _internalClient.PutCORSConfigurationAsync(
+                new PutCORSConfigurationRequest
+                {
+                    BucketName = bucketName,
+                    Configuration = new CORSConfiguration
+                    {
+                        Rules =
+                        [
+                            new CORSRule
+                            {
+                                AllowedOrigins = [.. _options.CorsAllowedOrigins],
+                                AllowedMethods = ["GET", "PUT", "HEAD"],
+                                AllowedHeaders = ["*"],
+                                ExposeHeaders = ["ETag", "Content-Length", "Content-Type"],
+                                MaxAgeSeconds = 600
+                            }
+                        ]
+                    }
+                },
+                cancellationToken);
+        }
+
     }
 
     private static AmazonS3Client CreateS3Client(

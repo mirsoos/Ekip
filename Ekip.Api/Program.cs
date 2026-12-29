@@ -1,8 +1,8 @@
-using System.Text;
 using Ekip.Api.gRPC;
 using Ekip.Api.gRPC.Services;
 using Ekip.Api.Middlewares;
 using Ekip.Api.Options;
+using Ekip.Api.Seed;
 using Ekip.Application;
 using Ekip.Domain.Enums.Admin;
 using Ekip.Infrastructure;
@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -167,6 +168,7 @@ if (app.Environment.IsDevelopment())
     using var scope = app.Services.CreateScope();
     var dbContext = scope.ServiceProvider.GetRequiredService<EkipDbContext>();
     await dbContext.Database.MigrateAsync();
+    await DevelopmentDataSeeder.SeedAsync(app.Services);
 }
 
 app.UseRouting();

@@ -436,4 +436,50 @@ public sealed class UserRelationTests(IntegrationTestWebAppFactory factory)
             headers: AuthHeaders(tokenB));
         Assert.Empty(afterUnblockB.Items);
     }
+
+    [Fact]
+    public async Task GetBlockedUsers_ShouldReturnOnlyUsersBlockedByViewer_And_RemoveAfterUnblock()
+    {
+        using var channel = CreateGrpcChannel();
+        var userClient = new UserGrpc.UserGrpcClient(channel);
+        var relationClient = new UserRelationGrpc.UserRelationGrpcClient(channel);
+
+        var (userA, tokenA) = await RegisterAndLoginTestUserAsync(userClient, "blk_list_a");
+        var (userB, tokenB) = await RegisterAndLoginTestUserAsync(userClient, "blk_list_b");
+        var (userC, tokenC) = await RegisterAndLoginTestUserAsync(userClient, "blk_list_c");
+
+        // A blocks B; C blocks A (only B should appear in A's blocked list)
+        await relationClient.BlockUserAsync(
+            new BlockUserGrpcRequest { TargetUserId = userB.ToString("D") },
+            headers: AuthHeaders(tokenA));
+
+        await relationClient.BlockUserAsync(
+            new BlockUserGrpcRequest { TargetUserId = userA.ToString("D") },
+            headers: AuthHeaders(tokenC));
+
+        var listA = await relationClient.GetBlockedUsersAsync(
+            new GetBlockedUsersGrpcRequest { PageSize = 10 },
+            headers: AuthHeaders(tokenA));
+
+        var blockedItem = Assert.Single(listA.Items);
+        Assert.Equal(userB.ToString("D"), blockedItem.UserId);
+        Assert.DoesNotContain(listA.Items, i => i.UserId == userC.ToString("D"));
+
+        // Verify C sees A
+        var listC = await relationClient.GetBlockedUsersAsync(
+            new GetBlockedUsersGrpcRequest { PageSize = 10 },
+            headers: AuthHeaders(tokenC));
+        var itemInC = Assert.Single(listC.Items);
+        Assert.Equal(userA.ToString("D"), itemInC.UserId);
+
+        // After A unblocks B, A's blocked list is empty
+        await relationClient.UnblockUserAsync(
+            new UnblockUserGrpcRequest { TargetUserId = userB.ToString("D") },
+            headers: AuthHeaders(tokenA));
+
+        var listAAfter = await relationClient.GetBlockedUsersAsync(
+            new GetBlockedUsersGrpcRequest { PageSize = 10 },
+            headers: AuthHeaders(tokenA));
+        Assert.Empty(listAAfter.Items);
+    }
 }

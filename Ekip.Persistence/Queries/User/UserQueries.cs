@@ -576,6 +576,79 @@ internal sealed class UserQueries(ISqlConnectionFactory connectionFactory) : IUs
             attempt);
     }
 
+    private const string GetBlockedUsersSql = """
+        SELECT
+            r.id AS RelationId,
+            u.id AS UserId,
+            u.username AS Username,
+            p.first_name AS FirstName,
+            p.last_name AS LastName,
+            p.avatar_asset_id AS AvatarAssetId,
+            COALESCE(r.updated_at_utc, r.created_at_utc) AS EventAtUtc
+        FROM user_relation r
+        INNER JOIN user_account u ON u.id = r.receiver_id
+        INNER JOIN user_profile p ON p.user_id = u.id
+        WHERE r.requester_id = @BlockerUserId
+          AND r.status = @BlockedStatus
+          AND u.is_deleted = false
+          AND (CAST(@CursorTimestamp AS timestamptz) IS NULL OR (
+                COALESCE(r.updated_at_utc, r.created_at_utc) < CAST(@CursorTimestamp AS timestamptz)
+                OR (COALESCE(r.updated_at_utc, r.created_at_utc) = CAST(@CursorTimestamp AS timestamptz) AND r.id < CAST(@CursorId AS uuid))
+              ))
+        ORDER BY COALESCE(r.updated_at_utc, r.created_at_utc) DESC, r.id DESC
+        LIMIT @FetchLimit;
+        """;
+
+    public async Task<CursorPagedResult<BlockedUserItemDto>> GetBlockedUsersAsync(
+        Guid blockerUserId,
+        string? cursor,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        if (!CursorCodec.TryDecodeComposite<RelationCursor>(cursor, out var decodedCursor))
+            return CursorPagedResult<BlockedUserItemDto>.Empty;
+
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
+
+        var rows = await connection.QueryAsync<BlockedUserRow>(new CommandDefinition(
+            GetBlockedUsersSql,
+            new
+            {
+                BlockerUserId = blockerUserId,
+                BlockedStatus = (int)UserRelationStatus.Blocked,
+                CursorTimestamp = decodedCursor?.TimestampUtc,
+                CursorId = decodedCursor?.Id,
+                FetchLimit = pageSize + 1
+            },
+            cancellationToken: cancellationToken));
+
+        var items = rows.Select(r => new BlockedUserItemDto(
+            r.RelationId,
+            r.UserId,
+            r.Username,
+            r.FirstName,
+            r.LastName,
+            r.AvatarAssetId,
+            r.EventAtUtc)).ToList();
+
+        return CursorPagedResult<BlockedUserItemDto>.Create(
+            items,
+            pageSize,
+            item => CursorCodec.EncodeComposite(new RelationCursor(item.BlockedAtUtc, item.RelationId)));
+    }
+
+    private sealed class BlockedUserRow
+    {
+        public Guid RelationId { get; init; }
+        public Guid UserId { get; init; }
+        public string Username { get; init; } = null!;
+        public string FirstName { get; init; } = null!;
+        public string LastName { get; init; } = null!;
+        public Guid? AvatarAssetId { get; init; }
+        public DateTime EventAtUtc { get; init; }
+    }
+
+
     private sealed class FaceVerificationStatusRow
     {
         public bool IsFaceVerified { get; init; }
